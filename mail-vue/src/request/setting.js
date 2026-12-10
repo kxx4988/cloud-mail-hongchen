@@ -20,7 +20,6 @@ export function deleteBackground() {
     return http.delete('/setting/deleteBackground')
 }
 
-// [S55] 网关心跳状态（管理员）：密钥为空时后端懒生成一次，之后永久不变
 export function imapHbState() {
     return http.get('/setting/imapHb')
 }
@@ -33,4 +32,12 @@ export function setBlackList(params) {
 // 后端要求管理员身份，Authorization 头由 axios 拦截器统一带上。
 export function telegramSetup() {
     return http.get('/telegram/setup')
+}
+
+export function providerUsage(domain) {
+    return http.get('/provider/usage', { params: { domain } })
+}
+
+export function providerWebhookSecret() {
+    return http.get('/provider/webhookSecret')
 }

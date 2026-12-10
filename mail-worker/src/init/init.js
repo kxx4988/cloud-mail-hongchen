@@ -40,18 +40,14 @@ const dbInit = {
 		await this.v3_4NotifyBindDB(c);
 		// [官方 v3.5.0] 邮件列表按 user_id+create_time 的新索引
 		await this.v3_5DB(c);
-		// [S41] 官方 v3.6.0：auto_refresh 语义迁移 + 登录验证两列（逐列 catch）
 		await this.v3_6DB(c);
-		// [S50] 网关域名由「只存在浏览器」改为服务端配置（个人设置的使用说明要读同一个值）
 		await this.v3_6GatewayDB(c);
-		// [S55] 网关心跳：密钥 + 上报状态（逐列 catch，防旧库整批失败）
 		await this.v3_6HbDB(c);
-		// [S57] 无人收件推送开关（与全站推送独立）
 		await this.v3_6NooneNotifyDB(c);
-		// [S37] 第三方客户端应用密码表：建表收回 init.js，不再依赖服务内懒建表
 		await this.v3_6ImapPwdDB(c);
-		// [S66] 联系人表：新库由 intDB 建、老库由这里补建并加索引（幂等）
 		await this.v3_6ContactDB(c);
+		await this.v3_6SendProviderDB(c);
+		await this.v3_7AutoCleanScopeDB(c);
 		// 官方 v3.6.0 原有：首次初始化时按 ADMIN / PASSWORD 创建管理员账号。
 		// 必须在 role 表有默认身份之后执行（v1_1DB 已插入「普通用户」）。
 		await userService.initAdmin(c);
@@ -64,9 +60,6 @@ const dbInit = {
 		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_create_time ON email(user_id, create_time)`).run();
 	},
 
-	// [S41] 官方 v3.6.0：auto_refresh 语义由「0=关 / N=秒」改为「1=关 / 2=开」；
-	// 新增登录验证两列。官方原版把两列放在同一个 db.batch 里，只要第一列已存在整批就失败、
-	// 第二列永远加不上（B19 教训），这里改为逐列独立 try/catch。
 	async v3_6DB(c) {
 		try {
 			await c.env.db.prepare(`
@@ -90,8 +83,6 @@ const dbInit = {
 		}
 	},
 
-	// [S50] 网关域名：只存浏览器 localStorage 时，普通用户/换设备会读到推导值，
-	// 改为 setting 表存一份（逐列 catch，防 B19 那种整批失败）。
 	async v3_6GatewayDB(c) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN imap_gateway_domain TEXT NOT NULL DEFAULT ''`).run();
@@ -100,7 +91,6 @@ const dbInit = {
 		}
 	},
 
-	// [S55] 网关心跳：密钥（永久）与上报状态。逐列加，一列失败不影响其它列
 	async v3_6HbDB(c) {
 		const cols = [
 			`ALTER TABLE setting ADD COLUMN imap_hb_key TEXT NOT NULL DEFAULT ''`,
@@ -119,8 +109,6 @@ const dbInit = {
 		}
 	},
 
-	// [S57] 无人收件推送开关：只有一列，与 tg_broadcast 相互独立。
-	// 默认 1（推），保证加列瞬间行为与加列前一致。
 	async v3_6NooneNotifyDB(c) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN tg_noone_notify INTEGER NOT NULL DEFAULT 1`).run();
@@ -129,10 +117,6 @@ const dbInit = {
 		}
 	},
 
-	// [S37] 第三方客户端（IMAP）应用密码表。
-	// 原先靠 imap-password-service 里的 module 级 flag 懒建表：D1 跨 isolate 共享，而内存标记不共享，
-	// 新 isolate 首个请求仍会去建表、并发首请求还可能重复建表；且 list() 漏了调用 → 个人设置直接 500。
-	// 这里把 DDL 收回 init.js（与 service 内原语句逐列一致），建表与索引分别独立 try/catch，可重复执行。
 	async v3_6ImapPwdDB(c) {
 		try {
 			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS imap_password (
@@ -158,8 +142,6 @@ const dbInit = {
 		}
 	},
 
-	// [S66] 联系人表：老库升级走这里，新库 intDB 已建表但索引仍在这里补。
-	// 幂等：CREATE TABLE/INDEX IF NOT EXISTS，独立 try/catch，不碰任何现有表（B19/B24 规矩）。
 	async v3_6ContactDB(c) {
 		try {
 			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS contact (
@@ -236,8 +218,6 @@ const dbInit = {
 		}
 	},
 
-	// [S23] 自研：用户自己的 Telegram 通知（绑定表 + 关注名单 + 管理员全站推送开关）
-	// 全部 IF NOT EXISTS / 逐列 try-catch，重复执行不报错（B19 教训）
 	async v3_4NotifyBindDB(c) {
 		try {
 			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS notify_bind (
@@ -269,7 +249,6 @@ const dbInit = {
 			console.warn(`跳过字段：${e.message}`);
 		}
 
-		// [S28] 失效自愈三列（逐列独立 try/catch，已存在就跳过，符合 B19 教训）
 		try {
 			await c.env.db.prepare(`ALTER TABLE notify_bind ADD COLUMN fail_count INTEGER NOT NULL DEFAULT 0;`).run();
 		} catch (e) {
@@ -286,7 +265,6 @@ const dbInit = {
 			console.warn(`跳过字段：${e.message}`);
 		}
 
-		// [S32] 「Bot 查询命令」安装状态三列（逐列独立 try/catch，已存在就跳过，符合 B19 教训）
 		try {
 			await c.env.db.prepare(`ALTER TABLE notify_bind ADD COLUMN cmd_installed INTEGER NOT NULL DEFAULT 0;`).run();
 		} catch (e) {
@@ -303,7 +281,6 @@ const dbInit = {
 			console.warn(`跳过字段：${e.message}`);
 		}
 
-		// [S29] 每个用户最多绑定几个通知（0 = 不限制），管理员在系统设置里决定
 		try {
 			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN notify_bind_limit INTEGER NOT NULL DEFAULT 0;`).run();
 		} catch (e) {
@@ -357,7 +334,6 @@ const dbInit = {
 
 
 	async v3_0DB(c) {
-		// [B27] 原本三条 ALTER 合在一个原子 batch：全新库上 email.code 列已随建表存在，第一条 ALTER 撞 duplicate column 会导致整批回滚，连累 setting 的 ai_code / ai_code_filter 缺列。拆为三条独立语句，各自兜底。
 		try {
 			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN code TEXT NOT NULL DEFAULT '';`).run();
 		} catch (e) {
@@ -539,7 +515,7 @@ const dbInit = {
 			`ALTER TABLE setting ADD COLUMN notice_position TEXT NOT NULL DEFAULT 'top-right';`,
 			`ALTER TABLE setting ADD COLUMN notice_width INTEGER NOT NULL DEFAULT 340;`,
 			`ALTER TABLE setting ADD COLUMN notice INTEGER NOT NULL DEFAULT 0;`,
-			`ALTER TABLE setting ADD COLUMN no_recipient INTEGER NOT NULL DEFAULT 0;`, // [S61] 公开版默认值：无人收件默认开（0=开）
+			`ALTER TABLE setting ADD COLUMN no_recipient INTEGER NOT NULL DEFAULT 0;`,
 			`UPDATE role SET avail_domain = '' WHERE role.avail_domain LIKE '@%';`,
 			`CREATE INDEX IF NOT EXISTS idx_email_user_id_account_id ON email(user_id, account_id);`
 		];
@@ -656,9 +632,6 @@ const dbInit = {
 
 		await Promise.all(promises);
 
-		// [B25] 预检到 batch 整段加保护：并发 init 下两个请求可能同时通过预检，
-		// 一个 ALTER 成功后另一个撞 duplicate column。batch 是原子的（失败整批回滚），
-		// catch 住只少一次回填，不让 init 中断（否则 userId/setting 初始化跑不到 → 500 且库空）。
 		try {
 			const nameColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('email') WHERE name = 'to_email' limit 1`).first();
 
@@ -871,8 +844,6 @@ const dbInit = {
 			text TEXT,
 			create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
 			is_del INTEGER DEFAULT 0 NOT NULL,
-			-- [B25] 全新库建表即建全 29 列（官方 22 + 自研 7），使后续 ALTER 迁移在空库上全部空跑，
-			-- 根治「预检+裸 batch」在并发 init 下的 duplicate column 500。每列定义与对应 ALTER 逐字一致。
 			type INTEGER NOT NULL DEFAULT 0,
 			status INTEGER NOT NULL DEFAULT 0,
 			resend_email_id TEXT,
@@ -904,7 +875,6 @@ const dbInit = {
 		  )
 		`).run();
 
-		// [S66] 联系人表：全新库在 intDB 建好，索引统一由 v3_6ContactDB 补
 		await c.env.db.prepare(`
 		  CREATE TABLE IF NOT EXISTS contact (
 			contact_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -958,7 +928,7 @@ const dbInit = {
 			create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
 			user_id INTEGER NOT NULL,
 			is_del INTEGER DEFAULT 0 NOT NULL,
-			name TEXT NOT NULL DEFAULT '' -- [B25] 全新库建表即含 name，initAccountName 在空库上直接早退
+			name TEXT NOT NULL DEFAULT ''
 		  )
 		`).run();
 
@@ -980,7 +950,7 @@ const dbInit = {
 			  INSERT INTO setting (
 				register, receive, add_email, many_email, title, auto_refresh, register_verify, add_email_verify
 			  )
-			  SELECT 1, 0, 0, 0, 'Cloud Mail', 0, 1, 1 -- [S61] 公开版默认值：register=1 注册默认关（0=开/1=关）
+			  SELECT 1, 0, 0, 0, 'Cloud Mail', 0, 1, 1
 			  WHERE NOT EXISTS (SELECT 1 FROM setting)
 			`).run();
 		} catch (e) {
@@ -991,8 +961,6 @@ const dbInit = {
 
 	async receiveEmailToRecipient(c) {
 
-		// [B25] 整段（含 batch 前的 SELECT）加保护：并发下对方请求已 DROP receive_email 时，
-		// 这里的 SELECT 会抛 no such column，只包 batch 挡不住。batch 原子，失败整批回滚。
 		try {
 			const receiveEmailColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('email') WHERE name = 'receive_email' limit 1`).first();
 
@@ -1022,8 +990,6 @@ const dbInit = {
 
 	async initAccountName(c) {
 
-		// [B25] 整段（含 batch 前的 SELECT）加保护：并发 init 下两个请求同时预检到无 name，
-		// 一个 ALTER 成功后另一个撞 duplicate column；batch 原子，失败整批回滚不中断 init。
 		try {
 			const nameColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('account') WHERE name = 'name' limit 1`).first();
 
@@ -1100,6 +1066,36 @@ const dbInit = {
 			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN top INTEGER NOT NULL DEFAULT 0;`).run();
 		} catch (e) {
 			console.warn(`跳过字段：${e.message}`);
+		}
+	},
+
+	async v3_6SendProviderDB(c) {
+		const cols = [
+			`ALTER TABLE setting ADD COLUMN aggregation_enabled INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE setting ADD COLUMN providers TEXT NOT NULL DEFAULT '{}'`,
+			`ALTER TABLE email ADD COLUMN provider TEXT NOT NULL DEFAULT ''`
+		];
+		for (const sql of cols) {
+			try {
+				await c.env.db.prepare(sql).run();
+			} catch (e) {
+				console.warn(`跳过字段：${e.message}`);
+			}
+		}
+	},
+
+	async v3_7AutoCleanScopeDB(c) {
+		const cols = [
+			`ALTER TABLE setting ADD COLUMN clean_sent_only INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE setting ADD COLUMN clean_inbox_only INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE setting ADD COLUMN clean_noone_only INTEGER NOT NULL DEFAULT 0`
+		];
+		for (const sql of cols) {
+			try {
+				await c.env.db.prepare(sql).run();
+			} catch (e) {
+				console.warn(`跳过字段：${e.message}`);
+			}
 		}
 	}
 };

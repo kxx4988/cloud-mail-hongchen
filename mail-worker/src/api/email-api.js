@@ -30,9 +30,9 @@ app.post('/email/spam', async (c) => {
 	return c.json(result.ok(data));
 })
 
-// 自研定制：立即删除所有垃圾邮件（物理删除，不进回收站）
 app.post('/email/clearSpam', async (c) => {
-	const data = await emailService.clearSpam(c, userContext.getUserId(c));
+	const { accountId } = await c.req.json();
+	const data = await emailService.clearSpam(c, userContext.getUserId(c), accountId);
 	return c.json(result.ok(data));
 })
 

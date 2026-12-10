@@ -30,6 +30,7 @@ export const email = sqliteTable('email', {
 	top: integer('top').default(0).notNull(),
 	// 自研定制：垃圾邮件标记（0=正常 1=垃圾）与标记时间（自动清理倒计时从标记时刻起算）
 	spam: integer('spam').default(0).notNull(),
-	spamTime: text('spam_time')
+	spamTime: text('spam_time'),
+	provider: text('provider').default('').notNull()
 });
 export default email

@@ -37,7 +37,7 @@ export const setting = sqliteTable('setting', {
 	noticeOffset: integer('notice_offset').default(0).notNull(),
 	noticeWidth: integer('notice_width').default(400).notNull(),
 	notice: integer('notice').default(0).notNull(),
-	noRecipient: integer('no_recipient').default(0).notNull(), // [S61] 公开版默认值：无人收件默认开（0=开）
+	noRecipient: integer('no_recipient').default(0).notNull(),
 	loginDomain: integer('login_domain').default(0).notNull(),
 	bucket: text('bucket').default('').notNull(),
 	region: text('region').default('').notNull(),
@@ -46,9 +46,7 @@ export const setting = sqliteTable('setting', {
 	s3SecretKey: text('s3_secret_key').default('').notNull(),
 	forcePathStyle: integer('force_path_style').default(1).notNull(),
 	customDomain: text('custom_domain').default('').notNull(),
-	// [S50] IMAP / SMTP 网关域名：管理员在系统设置里配一次，个人设置「使用说明」与安装命令都读它
 	imapGatewayDomain: text('imap_gateway_domain').default('').notNull(),
-	// [S55] 网关心跳：密钥永久（首次打开安装弹窗时生成），其余字段由网关每小时上报覆盖
 	imapHbKey: text('imap_hb_key').default('').notNull(),
 	imapHbTime: text('imap_hb_time').default('').notNull(),
 	imapHbFirstTime: text('imap_hb_first_time').default('').notNull(),
@@ -84,14 +82,13 @@ export const setting = sqliteTable('setting', {
 	autoCleanDeletedOnly: integer('auto_clean_deleted').default(0).notNull(),
 	// 自研定制：垃圾邮件自动清理天数（0=关闭，默认关闭），与 auto_clean_days 完全独立
 	spamCleanDays: integer('spam_clean_days').default(0).notNull(),
-	// [S23] 自研：管理员是否接收「全站推送」。1=开（全站所有用户的邮件都发到 tg_chat_id），
-	// 0=只发管理员本人名下账号的邮件。字段缺失时按「开」处理（KV 旧缓存里没有该字段）
 	tgBroadcast: integer('tg_broadcast').default(1).notNull(),
-	// [S57] 自研：无人收件（不属于任何账号的邮件）是否推送。1=推（默认），0=不推。
-	// 与 S23 的 tg_broadcast 相互独立：全站推送关掉后，这个开关仍可单独放开无人收件推送。
 	tgNooneNotify: integer('tg_noone_notify').default(1).notNull(),
-	// [S29] 自研：每个用户最多能绑几个 Telegram 通知（0 = 不限制，由管理员在系统设置里决定）。
-	// 一封邮件 = 每条绑定一次 Telegram 请求，绑太多会撞 Worker 单次调用的子请求上限并拖慢入站收信。
-	notifyBindLimit: integer('notify_bind_limit').default(0).notNull()
+	notifyBindLimit: integer('notify_bind_limit').default(0).notNull(),
+	aggregationEnabled: integer('aggregation_enabled').default(0).notNull(),
+	providers: text('providers').default('{}').notNull(),
+	cleanSentOnly: integer('clean_sent_only').default(0).notNull(),
+	cleanInboxOnly: integer('clean_inbox_only').default(0).notNull(),
+	cleanNooneOnly: integer('clean_noone_only').default(0).notNull()
 });
 export default setting

@@ -194,6 +194,15 @@
                 </div>
               </div>
               <div class="setting-item">
+                <div><span>{{ $t('providerChannel') }}</span></div>
+                <div>
+                  <el-button class="opt-button" style="margin-top: 0" @click="openProviderSetting" size="small"
+                             type="primary">
+                    <Icon icon="ic:round-list" width="18" height="18"/>
+                  </el-button>
+                </div>
+              </div>
+              <div class="setting-item">
                 <div><span>{{ $t('blackList') }}</span></div>
                 <div>
                   <el-button class="opt-button" style="margin-top: 0" @click="openBlackListForm" size="small"
@@ -237,7 +246,6 @@
             </div>
           </div>
 
-          <!-- [S46] 网关部署：原在个人设置，2026-11-19 搬到系统设置（普通用户不需要看到），生成逻辑不变 -->
           <div class="settings-card">
             <div class="card-title">{{ $t('imapGwTitle') }}</div>
             <div class="card-content">
@@ -249,14 +257,12 @@
                   </el-tooltip>
                 </div>
                 <div class="forward">
-                  <!-- [S52] 卡片只显示服务端已保存值（没有则推导值），绝不读弹窗里的草稿 —— 否则点「取消」后草稿会留在这行 -->
                   <span>{{ gwSavedHost }}</span>
                   <el-button class="opt-button" size="small" type="primary" @click="openGwInstall">
                     <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
                   </el-button>
                 </div>
               </div>
-              <!-- [S55] 网关心跳状态：只读，点「详情」看版本 / 证书 / 自报域名 -->
               <div class="setting-item">
                 <div>
                   <span>{{ $t('imapHbRowLabel') }}</span>
@@ -288,7 +294,6 @@
                   </el-button>
                 </div>
               </div>
-              <!-- [S30] 群发公告：独立一行，沿用官方卡片行样式（左标题 + 右状态 + 齿轮按钮） -->
               <div class="setting-item">
                 <div><span>{{ $t('notifyBroadcast') }}</span></div>
                 <div class="forward">
@@ -549,8 +554,6 @@
         </div>
       </div>
 
-      <!-- Dialogs remain the same -->
-      <!-- [S46] 生成网关安装命令（原在个人设置的 IMAP 四合一弹窗里，搬到系统设置后独立成一个弹窗） -->
       <el-dialog v-model="gwInstallVisible" class="gw-install-dialog" :title="$t('imapGwPanelTitle')"
                  width="min(620px, 94vw)" append-to-body @closed="resetGwInstall">
         <div class="gw-install">
@@ -563,7 +566,6 @@
             <span class="gw-label">{{ $t('imapGwDomain') }}</span>
             <el-input v-model="gwDomain" maxlength="253" :placeholder="gwDomainPlaceholder"/>
           </div>
-          <!-- [S51] 框里有值 ≠ 已保存：把当前状态直接写出来，避免「看一眼就关掉」 -->
           <div class="gw-state" :class="'is-' + gwDomainState.kind">{{ gwDomainState.text }}</div>
           <div class="gw-row">
             <span class="gw-label">{{ $t('imapGwMail') }}</span>
@@ -573,7 +575,6 @@
           <div v-if="!gwMailValid" class="gw-err">{{ $t('imapGwMailInvalid') }}</div>
           <div v-if="!gwDomainValid" class="gw-err">{{ $t('imapGwInvalid') }}</div>
           <div class="gw-cmd">{{ gwInstallCmdMasked }}</div>
-          <!-- [S55] 上报密钥：命令里已带上，这里给出可复制的完整串（预览打码） -->
           <div class="gw-key">
             <div class="gw-key-main">
               <span class="gw-key-label">{{ $t('imapHbKeyLabel') }}</span>
@@ -602,7 +603,6 @@
         </template>
       </el-dialog>
 
-      <!-- [S55] 网关状态：纯只读，只有「关闭」，没有任何能改数据的东西 -->
       <el-dialog v-model="gwHbVisible" :title="$t('imapHbPanelTitle')" width="min(440px, 94vw)" append-to-body>
         <div class="gw-hb-panel">
           <div class="gw-hb-head" :class="'is-' + gwHbKind">
@@ -776,21 +776,18 @@
             </el-tooltip>
             <el-switch v-model="tgSpamNotify" :active-value="0" :inactive-value="1"/>
           </div>
-          <!-- [S23] 自研：接收全站推送（1=开，全站所有用户的邮件都推；0=只推管理员本人名下账号） -->
           <div class="tg-msg-label">
             <el-tooltip effect="dark" :content="t('tgBroadcastDesc')" placement="top">
               <span>{{ t('tgBroadcast') }}</span>
             </el-tooltip>
             <el-switch v-model="tgBroadcast" :active-value="1" :inactive-value="0"/>
           </div>
-          <!-- [S57] 自研：无人收件是否推送（1=推 0=不推），与「接收全站推送」相互独立 -->
           <div class="tg-msg-label">
             <el-tooltip effect="dark" :content="t('tgNooneNotifyDesc')" placement="top">
               <span>{{ t('tgNooneNotify') }}</span>
             </el-tooltip>
             <el-switch v-model="tgNooneNotify" :active-value="1" :inactive-value="0"/>
           </div>
-          <!-- [S29] 每个用户最多绑定几个通知（0 = 不限制） -->
           <div class="tg-msg-label">
             <el-tooltip effect="dark" :content="t('notifyBindLimitDesc')" placement="top">
               <span>{{ t('notifyBindLimit') }}</span>
@@ -814,7 +811,6 @@
           </div>
         </template>
       </el-dialog>
-      <!-- [S30] 自研：管理员群发公告（站点 bot → 关注名单，分批发送） -->
       <el-dialog
           v-model="notifyBroadcastShow"
           class="forward-dialog"
@@ -1107,10 +1103,43 @@ Authorization: &lt;secret&gt;</pre>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveBlackList">{{ $t('save') }}</el-button>
       </el-dialog>
-      <el-dialog v-model="autoCleanShow" :title="t('autoClean')" class="forward-dialog" @closed="resetAutoClean">
+      <el-dialog v-model="autoCleanShow" :title="t('autoClean')" class="forward-dialog auto-clean-dialog" @closed="resetAutoClean">
         <el-form>
           <el-form-item :label="t('autoCleanDays')" label-position="top">
             <el-input-number v-model="autoCleanDays" :min="0" :max="3650" style="width: 100%"/>
+          </el-form-item>
+          <el-form-item :label="t('autoCleanScopeTitle')" label-position="top">
+            <div class="auto-clean-scope">
+              <div class="auto-clean-scope-item">
+                <div class="auto-clean-deleted">
+                  <span class="auto-clean-deleted-label">{{ $t('autoCleanSentOnly') }}</span>
+                  <el-switch v-model="cleanSentOnly" />
+                </div>
+                <div class="auto-clean-deleted-desc">{{ $t('autoCleanSentOnlyDesc') }}</div>
+              </div>
+              <div class="auto-clean-scope-item">
+                <div class="auto-clean-deleted">
+                  <span class="auto-clean-deleted-label">{{ $t('autoCleanInboxOnly') }}</span>
+                  <el-switch v-model="cleanInboxOnly" />
+                </div>
+                <div class="auto-clean-deleted-desc">{{ $t('autoCleanInboxOnlyDesc') }}</div>
+              </div>
+              <div class="auto-clean-scope-item">
+                <div class="auto-clean-deleted">
+                  <span class="auto-clean-deleted-label">{{ $t('autoCleanDeletedOnly') }}</span>
+                  <el-switch v-model="autoCleanDeletedOnly" />
+                </div>
+                <div class="auto-clean-deleted-desc">{{ $t('autoCleanDeletedOnlyDesc') }}</div>
+              </div>
+              <div class="auto-clean-scope-item">
+                <div class="auto-clean-deleted">
+                  <span class="auto-clean-deleted-label">{{ $t('autoCleanNooneOnly') }}</span>
+                  <el-switch v-model="cleanNooneOnly" />
+                </div>
+                <div class="auto-clean-deleted-desc">{{ $t('autoCleanNooneOnlyDesc') }}</div>
+              </div>
+            </div>
+            <div class="auto-clean-scope-tip">{{ $t('autoCleanScopeTip') }}</div>
           </el-form-item>
           <el-form-item :label="t('autoCleanExclude')" label-position="top">
             <el-input-tag
@@ -1120,13 +1149,19 @@ Authorization: &lt;secret&gt;</pre>
                 @add-tag="autoCleanExcludeAddTag"
             />
           </el-form-item>
-          <el-form-item label-position="top">
-            <div class="auto-clean-deleted">
-              <span class="auto-clean-deleted-label">{{ $t('autoCleanDeletedOnly') }}</span>
-              <el-switch v-model="autoCleanDeletedOnly" />
-            </div>
-            <div class="auto-clean-deleted-desc">{{ $t('autoCleanDeletedOnlyDesc') }}</div>
-          </el-form-item>
+          <el-collapse class="auto-clean-rule" v-model="autoCleanRuleOpen">
+            <el-collapse-item :title="t('autoCleanRuleTitle')" name="rule">
+              <div class="auto-clean-rule-body">
+                <div>{{ $t('autoCleanRule1') }}</div>
+                <div>{{ $t('autoCleanRule2') }}</div>
+                <div>{{ $t('autoCleanRule3') }}</div>
+                <div>{{ $t('autoCleanRule4') }}</div>
+                <div>{{ $t('autoCleanRule5') }}</div>
+                <div class="auto-clean-scene">{{ $t('autoCleanScene') }}</div>
+                <div class="auto-clean-scene">{{ $t('autoCleanSpamNote') }}</div>
+              </div>
+            </el-collapse-item>
+          </el-collapse>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveAutoClean">{{ $t('save') }}</el-button>
       </el-dialog>
@@ -1156,6 +1191,8 @@ Authorization: &lt;secret&gt;</pre>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveAiCodeFilter">{{ $t('save') }}</el-button>
       </el-dialog>
     </el-scrollbar>
+    <provider-setting v-model="providerSettingShow" :setting="setting" :domain-list="setting.domainList || []"
+                      :has-cf-email="!!setting.hasCfEmail" :on-save="saveProviderSetting"/>
   </div>
 </template>
 
@@ -1176,15 +1213,15 @@ import loading from "@/components/loading/index.vue";
 import {getTextWidth} from "@/utils/text.js";
 import {fileToBase64} from "@/utils/file-utils.js"
 import {useI18n} from 'vue-i18n';
-// [S68] 时间显示统一走 utils/day.js 的 localDayjs（UTC 裸串 → 浏览器时区）
 import {localDayjs} from "@/utils/day.js";
 import axios from "axios";
+import providerSetting from "@/components/provider-setting/index.vue";
 
 defineOptions({
   name: 'sys-setting'
 })
 
-const currentVersion = 'v3.6.8'
+const currentVersion = 'v3.6.9'
 const hasUpdate = ref(false)
 let getUpdateErrorCount = 1;
 const {t, locale} = useI18n();
@@ -1219,6 +1256,10 @@ const emailPrefixFilter = ref([])
 const autoCleanDays = ref(0)
 const autoCleanExclude = ref([])
 const autoCleanDeletedOnly = ref(false)
+const cleanSentOnly = ref(false)
+const cleanInboxOnly = ref(false)
+const cleanNooneOnly = ref(false)
+const autoCleanRuleOpen = ref([])
 // 自研定制：垃圾邮件自动清理（独立字段 spamCleanDays，0=关闭）
 const spamCleanShow = ref(false)
 const spamCleanDays = ref(0)
@@ -1294,11 +1335,8 @@ const customDomain = ref('')
 const tgBotStatus = ref(0)
 // 自研定制：垃圾邮件是否推送 Telegram（0=推送 1=不推送），默认推送
 const tgSpamNotify = ref(0)
-// [S23] 自研：接收全站推送（1=开＝全站所有用户的邮件，0=只收管理员本人名下账号），默认开
 const tgBroadcast = ref(1)
-// [S57] 自研：无人收件是否推送（1=推 0=不推），默认开
 const tgNooneNotify = ref(1)
-// [S29] 自研：每个用户最多绑定几个通知（0 = 不限制）
 const notifyBindLimit = ref(0)
 const tgBotToken = ref('')
 const tgSetupLoading = ref(false)
@@ -1471,15 +1509,12 @@ function openTgSetting() {
   tgSpamNotify.value = setting.value.tgSpamNotify === undefined || setting.value.tgSpamNotify === null
       ? 0
       : Number(setting.value.tgSpamNotify)
-  // [S23] 字段缺失（KV 还是加列前的旧缓存）时按「开」处理，避免误显示成关闭
   tgBroadcast.value = setting.value.tgBroadcast === undefined || setting.value.tgBroadcast === null
       ? 1
       : Number(setting.value.tgBroadcast)
-  // [S57] 无人收件推送：字段缺失按「开」处理
   tgNooneNotify.value = setting.value.tgNooneNotify === undefined || setting.value.tgNooneNotify === null
       ? 1
       : Number(setting.value.tgNooneNotify)
-  // [S29] 绑定数量上限：字段缺失按 0（不限制）
   notifyBindLimit.value = Number(setting.value.notifyBindLimit) > 0 ? Number(setting.value.notifyBindLimit) : 0
   tgBotToken.value = ''
   customDomain.value = setting.value.customDomain
@@ -1552,6 +1587,10 @@ function openAutoClean() {
       ? setting.value.autoCleanExclude.split(',').filter(Boolean)
       : []
   autoCleanDeletedOnly.value = Number(setting.value.autoCleanDeletedOnly) === 1
+  cleanSentOnly.value = Number(setting.value.cleanSentOnly) === 1
+  cleanInboxOnly.value = Number(setting.value.cleanInboxOnly) === 1
+  cleanNooneOnly.value = Number(setting.value.cleanNooneOnly) === 1
+  autoCleanRuleOpen.value = []
   autoCleanShow.value = true
 }
 
@@ -1647,11 +1686,8 @@ function tgBotSave() {
     tgMsgTo: tgMsgTo.value,
     // 自研定制：垃圾邮件是否推送 Telegram（0=推送 1=不推送）
     tgSpamNotify: tgSpamNotify.value,
-    // [S23] 自研：接收全站推送（1=开 0=只收自己名下账号）
     tgBroadcast: tgBroadcast.value,
-    // [S57] 自研：无人收件是否推送（1=推 0=不推）
     tgNooneNotify: tgNooneNotify.value,
-    // [S29] 每个用户最多绑定几个通知（0 = 不限制）
     notifyBindLimit: notifyBindLimit.value
   }
   if (tgBotToken.value) form.tgBotToken = tgBotToken.value
@@ -1691,9 +1727,6 @@ function tgSetupMenu() {
   })
 }
 
-// [S46] 网关部署：生成 install.sh 安装命令。2026-11-19 按要求搬到系统设置（仅管理员可见）。
-// [S50] 网关域名不再只存浏览器 localStorage：改为 setting.imap_gateway_domain（服务端），
-// 个人设置「使用说明」与这里的安装命令读同一个值 —— 否则普通用户/换设备只能看到推导值。
 const IMAP_GW_INSTALL_URL = 'https://raw.githubusercontent.com/kxx4988/cloud-mail-imap/main/install.sh'
 const gwInstallVisible = ref(false)
 // 取值顺序：服务端已保存的 > 当前输入框（打开弹窗时按服务端/推导值填）
@@ -1707,8 +1740,6 @@ const gwMailDomainSource = computed(() => {
   return at >= 0 ? String(mail).slice(at + 1) : ''
 })
 const gwDefaultDomain = computed(() => gwMailDomainSource.value ? 'imap.' + gwMailDomainSource.value : '')
-// [S52] 卡片行专用：只认「服务端已保存 → 邮箱域名推导」，永不读弹窗里的输入框。
-//   踩过的坑：原先卡片读 gwHost（输入框优先），点「取消」不还原草稿，卡片就会一直显示没保存的值。
 const gwSavedHost = computed(() => String(setting.value?.imapGatewayDomain || '').trim() || gwDefaultDomain.value)
 // 弹窗内用：提示里的域名、证书邮箱 placeholder 要跟着输入框走，才有三处联动。
 const gwHost = computed(() => gwDomain.value.trim() || gwSavedHost.value)
@@ -1727,7 +1758,6 @@ const gwMailDomain = computed(() => {
 })
 const gwMailPlaceholder = computed(() => t('imapGwMailPlaceholder', { d: gwMailDomain.value || 'example.com' }))
 const gwDomainValid = computed(() => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(gwDomain.value.trim()));
-// [S51] 域名状态提示：未保存的推断值 / 有未保存修改 / 已保存，三种说法不同
 const gwDomainState = computed(() => {
   const saved = String(setting.value?.imapGatewayDomain || '').trim()
   if (!saved) {
@@ -1744,10 +1774,6 @@ const gwMailValid = computed(() => {
   const v = gwMail.value.trim()
   return !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
 })
-// [S49] 站点地址：优先用后台配置的「自定义域名」（custom_domain，TG 的 webhook / 链接也用它），
-// 空着就回退到当前浏览器地址栏——不用 TG 的人不会填这个字段，回退保证不炸。
-// 只取 origin：配置里若带了路径（如 https://mail.example.com/app），路径必须丢掉——
-// 网关是用 WORKER_BASE + '/api/imap/auth' 拼地址的，带路径会拼成 /app/api/imap/auth 全部 404。
 const gwSite = computed(() => {
   const fallback = typeof window === 'undefined' ? '' : window.location.origin
   const raw = String(setting.value?.customDomain || '').trim()
@@ -1761,7 +1787,6 @@ const gwSite = computed(() => {
     return fallback
   }
 })
-// [S55] 网关心跳状态：密钥懒生成在后端，前端只负责取与展示
 const GW_HB_ONLINE_MS = 2 * 3600 * 1000
 const gwHb = ref({key: '', hbTime: '', firstTime: '', version: '', certDays: -1, domain: '', gatewayDomain: ''})
 const gwHbVisible = ref(false)
@@ -1778,12 +1803,10 @@ function hbDate(v) {
   if (!str) {
     return null
   }
-  // [S68] 库里是 UTC 裸串（S48 口径），统一走 localDayjs 解析再转浏览器时区
   const d = localDayjs(str)
   return d.isValid() ? d.toDate() : null
 }
 
-// [S68] UTC 裸串 → 浏览器本地 MM-DD HH:mm（库内一律 UTC，展示必须转本地；口径收敛到 utils/day.js）
 function hbLocalTime(v) {
   const str = String(v || '').trim()
   if (!str) {
@@ -1896,7 +1919,6 @@ const gwInstallCmd = computed(() => {
   if (mail) {
     cmd += ' --email ' + mail
   }
-  // [S55] 上报参数（正式版直接带上；网关 v0.2.33 起支持）
   const key = String(gwHb.value.key || '').trim()
   if (key) {
     cmd += ' \\\n    --hb-url ' + gwSite.value + ' --hb-key ' + key
@@ -1907,8 +1929,6 @@ const gwInstallCmd = computed(() => {
 // 预览用：密钥打码，避免截图外泄；复制仍给完整串
 const gwInstallCmdMasked = computed(() => gwInstallCmd.value.replace(/(--hb-key\s+)([0-9a-f]{4})[0-9a-f]+([0-9a-f]{4})/i, '$1$2…$3'))
 
-// [S50] 打开弹窗时按「服务端已保存 → 邮箱域名推导」填；不再往 localStorage 写副本，
-// 否则又会出现「管理员那台知道、别人不知道」的老问题。
 function gwDomainInit() {
   return String(setting.value?.imapGatewayDomain || '').trim() || gwDefaultDomain.value
 }
@@ -1932,8 +1952,6 @@ function openGwInstall() {
   gwInstallVisible.value = true
 }
 
-// [S52] 关闭即放弃修改：把草稿还原成服务端值，证书邮箱与复制态一并清掉。
-//   卡片已经不读草稿了，这里是第二层保险，顺带修「上次填的邮箱下次还在」。
 function resetGwInstall() {
   gwDomain.value = gwDomainInit()
   gwMail.value = ''
@@ -1972,7 +1990,6 @@ function fallbackGwCopy(text) {
   document.body.removeChild(ta)
 }
 
-// [S30] 管理员群发公告：站点 bot → 关注名单。分批调用直到 done，前端累计进度
 const notifyBroadcastShow = ref(false)
 const broadcastLoading = ref(false)
 const broadcastSending = ref(false)
@@ -1995,8 +2012,6 @@ function loadBroadcastCount() {
 
 loadBroadcastCount()
 
-// [S30] 与官方各行一致：本地赋值立即开弹窗，人数直接用进页面时缓存的值；
-// 点开的同时后台静默刷新人数，避免「点击 → 等接口 → 才弹窗」的慢半拍
 function openBroadcast() {
   if (broadcastCount.value > 0) {
     notifyBroadcastShow.value = true
@@ -2137,6 +2152,10 @@ function resetAutoClean() {
       ? setting.value.autoCleanExclude.split(',').filter(Boolean)
       : []
   autoCleanDeletedOnly.value = Number(setting.value.autoCleanDeletedOnly) === 1
+  cleanSentOnly.value = Number(setting.value.cleanSentOnly) === 1
+  cleanInboxOnly.value = Number(setting.value.cleanInboxOnly) === 1
+  cleanNooneOnly.value = Number(setting.value.cleanNooneOnly) === 1
+  autoCleanRuleOpen.value = []
 }
 
 function resetAiCodeFilter() {
@@ -2154,7 +2173,10 @@ function saveAutoClean() {
   editSetting({
     autoCleanDays: autoCleanDays.value,
     autoCleanExclude: autoCleanExclude.value.join(','),
-    autoCleanDeletedOnly: autoCleanDeletedOnly.value ? 1 : 0
+    autoCleanDeletedOnly: autoCleanDeletedOnly.value ? 1 : 0,
+    cleanSentOnly: cleanSentOnly.value ? 1 : 0,
+    cleanInboxOnly: cleanInboxOnly.value ? 1 : 0,
+    cleanNooneOnly: cleanNooneOnly.value ? 1 : 0
   }, true)
 }
 
@@ -2344,6 +2366,14 @@ function openCut() {
 
 function openResendForm() {
   resendTokenFormShow.value = true
+}
+
+const providerSettingShow = ref(false)
+function openProviderSetting() {
+  providerSettingShow.value = true
+}
+function saveProviderSetting(payload) {
+  return editSetting(payload)
 }
 
 function openBlackListForm() {
@@ -2681,6 +2711,15 @@ function editSetting(settingForm, refreshStatus = true) {
   }
 }
 
+:deep(.provider-dialog.el-dialog) {
+  width: 620px !important;
+  @media (max-width: 660px) {
+    width: calc(100% - 40px) !important;
+    margin-right: 20px !important;
+    margin-left: 20px !important;
+  }
+}
+
 :deep(.resend-table.el-dialog) {
   min-height: 300px;
   width: 500px !important;
@@ -2688,6 +2727,63 @@ function editSetting(settingForm, refreshStatus = true) {
     width: calc(100% - 40px) !important;
     margin-right: 20px !important;
     margin-left: 20px !important;
+  }
+}
+
+:deep(.forward-dialog.auto-clean-dialog.el-dialog) {
+  width: 620px !important;
+  @media (max-width: 660px) {
+    width: calc(100% - 40px) !important;
+  }
+}
+
+.auto-clean-scope {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  @media (max-width: 560px) {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+.auto-clean-scope-item {
+  .auto-clean-deleted {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .auto-clean-deleted-label {
+    font-size: 14px;
+  }
+  .auto-clean-deleted-desc {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+}
+.auto-clean-scope-tip {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+.auto-clean-rule {
+  margin: 4px 0 12px;
+  :deep(.el-collapse-item__header) {
+    font-size: 13px;
+  }
+  .auto-clean-rule-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--el-text-color-secondary);
+  }
+  .auto-clean-scene {
+    padding-top: 6px;
+    border-top: 1px solid var(--el-border-color-lighter);
   }
 }
 
@@ -2816,7 +2912,6 @@ function editSetting(settingForm, refreshStatus = true) {
     background: var(--el-fill-color-light);
   }
 
-  // [S30] 群发公告：名单人数行 + 进度条间距，弱化色跟随 Element Plus 主题变量
   .broadcast-audience {
     margin-bottom: 10px;
     font-size: 13px;
@@ -2989,7 +3084,6 @@ form .el-button {
   min-height: 28px;
 }
 
-/* [S46] 生成网关安装命令弹窗（样式随组件搬到系统设置；弹窗内元素仍带 data-v，scoped 可命中） */
 .gw-install {
   line-height: 1.6;
 
@@ -3089,7 +3183,6 @@ form .el-button {
     background: var(--el-fill-color-light);
   }
 
-  /* [S55] 上报密钥块：与命令块（灰底）区分开，浅蓝底表示「这是凭证，要保管」 */
   .gw-key {
     margin-bottom: 14px;
     padding: 10px 12px;
@@ -3151,7 +3244,6 @@ form .el-button {
 }
 
 
-/* [S55] 卡片第二行：在线状态。点用形状区分（实心=有上报，空心=从未） */
 .gw-hb {
   display: inline-flex;
   align-items: center;
@@ -3186,7 +3278,6 @@ form .el-button {
   border: 1px solid currentColor;
 }
 
-/* [S55] 状态弹窗内部 */
 .gw-hb-panel {
   padding-bottom: 4px;
 }
@@ -3234,7 +3325,7 @@ form .el-button {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .gw-hb-key {
@@ -3282,8 +3373,6 @@ form .el-button {
 .el-popper.is-dark {
 }
 
-/* [S55] 安装弹窗内容变多（多了密钥块），窄屏会顶出视口。
-   限高 + body 内部滚动，页头页脚固定；margin-top 与限高之和控制在 90vh 内。 */
 .gw-install-dialog {
   margin-top: 10vh !important;
   max-height: 80vh;

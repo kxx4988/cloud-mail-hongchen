@@ -8,7 +8,7 @@
       </span>
       <span class="spam-banner-action" @click="goSpamRules">{{ t('spamManageRules') }}</span>
       <span class="spam-banner-divider">|</span>
-      <span class="spam-banner-action" @click="handleClearAll">{{ t('spamClearAll') }}</span>
+      <span class="spam-banner-action" :class="{'spam-action-disabled': !currentAccountEmail}" @click="handleClearAll">{{ t('spamClearAll', {account: currentAccountEmail}) }}</span>
     </div>
     <div class="spam-list">
       <emailScroll type="spam" ref="scroll"
@@ -24,9 +24,7 @@
                    @jump="jumpContent"
                    actionLeft="6px"
       >
-        <!-- [S39] 时间排序按钮：与收件箱/已发送同款图标与文案 -->
         <template #first>
-          <!-- [S43] 排序按钮统一走公共组件 -->
           <time-sort :time-sort="params.timeSort" @change="changeTimeSort"/>
         </template>
       </emailScroll>
@@ -47,7 +45,7 @@ import {
   emailTop
 } from "@/request/email.js";
 import {useEmailStore} from "@/store/email.js";
-import {useSpamSearchStore} from "@/store/folder-search.js"; // [S64]
+import {useSpamSearchStore} from "@/store/folder-search.js";
 import {useAccountStore} from "@/store/account.js";
 import {useSettingStore} from "@/store/setting.js";
 import {defineOptions, computed, onMounted, reactive, ref, watch} from "vue";
@@ -61,17 +59,15 @@ defineOptions({
 const {t} = useI18n()
 const scroll = ref({})
 const emailStore = useEmailStore();
-const spamSearchStore = useSpamSearchStore(); // [S64]
+const spamSearchStore = useSpamSearchStore();
 const accountStore = useAccountStore();
 const settingStore = useSettingStore();
 
-// [S67] 搜索态：跨账号结果需要来源账号标签
 const searching = computed(() => {
   const p = spamSearchStore.searchParams
   return Boolean((p.text && p.text.trim()) || p.startDate || p.endDate)
 })
 
-// [S39] 列表排序状态：0=最新在前（默认），1=最旧在前
 const params = reactive({
   timeSort: 0
 })
@@ -108,21 +104,25 @@ function getEmailList(emailId, size) {
   const matched = accountStore.currentAccount && accountStore.currentAccount.accountId === accountId;
   const allReceive = matched ? accountStore.currentAccount.allReceive : undefined;
   return emailStore.fetchList(full =>
-    // [S39] 透传 timeSort（原来写死 0）；[S64] 透传顶栏搜索参数
     emailSpamList(accountId, allReceive, emailId, size, full, params.timeSort, spamSearchStore.searchParams)
   )
 }
 
+const currentAccountEmail = computed(() => accountStore.currentAccount?.email || '')
+
 function handleClearAll() {
-  ElMessageBox.confirm(t('spamClearConfirmBody'), {
-    title: t('spamClearConfirmTitle'),
+  const accountId = accountStore.currentAccountId
+  const account = currentAccountEmail.value
+  if (!accountId || !account) return
+  ElMessageBox.confirm(t('spamClearConfirmBody', {account}), {
+    title: t('spamClearConfirmTitle', {account}),
     confirmButtonText: t('spamClearForever'),
     cancelButtonText: t('cancel'),
     type: 'warning'
   }).then(() => {
-    emailClearSpam().then(res => {
+    emailClearSpam(accountId).then(res => {
       ElMessage({
-        message: t('spamCleared', {n: res?.count ?? 0}),
+        message: t('spamCleared', {n: res?.count ?? 0, account}),
         type: 'success',
         plain: true
       })
@@ -135,7 +135,6 @@ onMounted(() => {
   emailStore.spamScroll = scroll
 })
 
-// [S64] 顶栏搜索/重置后立即重拉列表
 watch(() => spamSearchStore.searchParams, () => {
   scroll.value.refreshList();
 }, {deep: true})
@@ -187,6 +186,12 @@ watch(() => accountStore.currentAccountId, () => {
 
 .spam-banner-action:hover {
   text-decoration: underline;
+}
+
+.spam-banner-action.spam-action-disabled {
+  color: var(--el-text-color-placeholder);
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .spam-banner-divider {

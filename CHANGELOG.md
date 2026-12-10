@@ -3,6 +3,13 @@
 版本号随上游官方版本的合并而递增；自研功能与文档的点状更新以补丁号递增。
 每个版本的变更同时发布在 [Releases](https://github.com/kxx4988/cloud-mail-hongchen/releases)。
 
+## v3.6.9 — 发信渠道与自动清理
+
+- 发信渠道：系统设置里按域名配置 Resend / Plunk / AhaSend，支持单渠道或聚合按优先级自动切换，每日 / 每月额度显示，webhook 回写；配置教程与 FAQ 见 https://blog.aiku.men/jishu/1268.html
+- 自动清理：可分别设置只清理已发送 / 收件箱 / 无人收件，并支持排除指定邮箱
+- 修复部分 bug，修正部分 UI
+- 老实例升级到 v3.6.9 后需重新访问一次 `/api/init/<JWT_SECRET>` 补建 6 个 D1 列（重复执行安全）；GitHub Actions 部署已自动调用
+
 ## v3.6.8 — 联系人与跨账号搜索
 
 - 新增联系人：侧栏入口、增删改查、搜索、写信页选人、「查看往来」双向匹配

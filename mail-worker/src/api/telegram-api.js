@@ -25,8 +25,7 @@ app.get('/telegram/getEmail/:token', async (c) => {
 	c.header('Cache-Control', 'private, no-cache, no-store, must-revalidate');
 	c.header('Pragma', 'no-cache');
 	c.header('Expires', '0');
-	// [S41] 官方 v3.6.0：邮件预览页加 CSP，禁止外部脚本与连接（XSS 加固）
-	c.header('Content-Security-Policy', `default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'`);
+	c.header('Content-Security-Policy', `default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'`);
 	return c.html(content)
 });
 
@@ -72,9 +71,6 @@ app.post('/telegram/webhook', async (c) => {
 	return c.json(r || { ok: true });
 });
 
-// [S32] 用户自己 bot 的 webhook：路径里的 bindId 定位绑定，安全靠 per-bind secret 头
-// （SHA-256(jwt_secret + bindId + botToken)，用户 bot 安装时通过 setWebhook 注册给 Telegram）。
-// secret 不对返回 401；其余情况一律回 200 —— Telegram 对非 2xx 会重试，不能让它疯狂重打。
 app.post('/telegram/userWebhook/:bindId', async (c) => {
 	const body = await c.req.json();
 	const r = await telegramUserService.handleUserWebhook(c, c.req.param().bindId, body);

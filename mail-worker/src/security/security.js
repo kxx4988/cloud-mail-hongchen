@@ -19,8 +19,9 @@ const exclude = [
 	'/telegram',
 	'/test',
 	'/oauth',
-	'/imap/auth', // [S37] IMAP 网关认证：凭邮箱+应用密码换 token，不走 JWT（精确前缀，只放行 auth 这一个路由）
-	'/imap/heartbeat', // [S55] 网关心跳上报：凭上报密钥自校验，不走 JWT（只更新状态字段）
+	'/imap/auth',
+	'/imap/heartbeat',
+	'/agg-webhooks',
 ];
 
 const requirePerms = [
@@ -47,8 +48,8 @@ const requirePerms = [
 	'/setting/set',
 	'/setting/query',
 	'/setting/setBlacklist',
-	// [S55] 网关心跳状态：含永久上报密钥，只给超管（本表按 startsWith 匹配，
-	// 上面的 /setting/set 等具体路径都命中不到 /setting/imapHb，漏了这行 = 任何登录用户可读走密钥）
+	'/provider/usage',
+	'/provider/webhookSecret',
 	'/setting/imapHb',
 	'/user/delete',
 	'/user/setPwd',
@@ -87,7 +88,7 @@ const premKey = {
 	'user:delete': ['/user/delete','/user/deleteAccount'],
 	'all-email:query': ['/allEmail/list','/allEmail/latest'],
 	'all-email:delete': ['/allEmail/delete','/allEmail/batchDelete'],
-	'setting:query': ['/setting/query'],
+	'setting:query': ['/setting/query', '/provider/usage', '/provider/webhookSecret'],
 	'setting:set': ['/setting/set', '/setting/setBackground','/setting/deleteBackground','/setting/setBlacklist'],
 	'analysis:query': ['/analysis/echarts'],
 	'reg-key:add': ['/regKey/add'],

@@ -18,7 +18,7 @@ import roleService from './role-service';
 import user from '../entity/user';
 import starService from './star-service';
 import dayjs from 'dayjs';
-import { localDayStr } from '../utils/date-uitil'; // [S48] 每日发送计数按站点时区换天
+import { localDayStr } from '../utils/date-uitil';
 import kvConst from '../const/kv-const';
 import { t } from '../i18n/i18n'
 import domainUtils from '../utils/domain-uitls';
@@ -30,6 +30,7 @@ import forwardMime from '../utils/forward-mime';
 import verifyUtils from '../utils/verify-utils';
 import { notifyMailWsFromContext } from '../websocket/notify';
 import proxyService from './proxy-service';
+import providerService from './provider-service';
 
 const emailService = {
 
@@ -49,7 +50,6 @@ const emailService = {
 			searchType,
 			startDate,
 			endDate,
-			// [S67] 跨账号搜索与「查看往来」不限收发
 			allAccounts,
 			allTypes,
 		} = params;
@@ -63,7 +63,6 @@ const emailService = {
 		accountId = Number(accountId);
 		allReceive = Number(allReceive);
 		full = Number(full);
-		// [S67] 前端显式传参：搜索态跨账号、往来不限收发
 		allAccounts = Number(allAccounts) === 1;
 		allTypes = Number(allTypes) === 1;
 
@@ -104,8 +103,6 @@ const emailService = {
 			allReceive = accountRow.allReceive;
 		}
 
-		// 自研定制：isDeletedList / cursorTop 参与过滤；v3.4.0 官方：text/searchType/startDate/endDate 高级搜索
-		// [S67] allAccounts / allTypes 参与过滤
 		const filters = this.emailListFilters({
 			userId,
 			accountId,
@@ -350,7 +347,6 @@ const emailService = {
 		accountId,
 		type,
 		allReceive,
-		// [S67] 跨账号 / 不限收发
 		allAccounts = false,
 		allTypes = false,
 		emailId,
@@ -373,7 +369,6 @@ const emailService = {
 		if (isDeletedList) {
 			conditions.push(eq(email.isDel, isDel.DELETE));
 		} else if (allTypes) {
-			// [S67] 「查看往来」：收件 + 已发送都算，排除垃圾邮件与草稿
 			conditions.push(eq(email.isDel, isDel.NORMAL));
 			conditions.push(eq(email.spam, 0));
 			conditions.push(sql`${email.status} <> ${emailConst.status.SAVING}`);
@@ -388,7 +383,6 @@ const emailService = {
 				conditions.push(eq(email.spam, 0));
 			}
 		}
-		// [S67] 搜索态跨账号：allAccounts 为真时不再按 accountId 限定
 		if (!allReceive && !allAccounts) {
 			conditions.push(eq(email.accountId, accountId));
 		}
@@ -425,8 +419,6 @@ const emailService = {
 				conditions.push(sql`${email.sendEmail} COLLATE NOCASE LIKE ${searchText}`);
 			}
 
-			// [S66] 查看往来：发件人或收件人任一命中即可（contactAddress 双向匹配）
-			// [S67] 已发送邮件的收件人存在 recipient（JSON），to_email 为空，必须一并匹配，否则往来看不到自己发出的
 			if (searchType === 'contactAddress') {
 				conditions.push(or(
 					this.emailAddressCondition(searchText),
@@ -598,7 +590,7 @@ const emailService = {
 		ccEmail.forEach(address => takenAddress.add(address.toLowerCase()));
 		bccEmail = bccEmail.filter(address => !takenAddress.has(address.toLowerCase()));
 
-		const { resendTokens, r2Domain, send, domainList } = await settingService.query(c);
+		const { resendTokens, r2Domain, send, domainList, aggregationEnabled, providers: providersSetting } = await settingService.query(c);
 
 		// 引用正文里的 /proxy?url= 还原成原始外链再发。
 		content = proxyService.restoreHtml(content);
@@ -677,9 +669,11 @@ const emailService = {
 		const domain = emailUtils.getDomain(accountRow.email);
 		const resendToken = resendTokens[domain];
 		const useCloudflareEmail = !!c.env.email;
+		const providerCfg = providerService.buildProviderConfig(domain, resendTokens, providersSetting);
+		const hasAnyProvider = Object.values(providerCfg).some(item => !!item.token);
 
 		//如果接收方存在站外邮箱，又没有发信服务
-		if (!useCloudflareEmail && !resendToken && !allInternal) {
+		if (!useCloudflareEmail && !hasAnyProvider && !allInternal) {
 			throw new BizError(t('noSendProvider'));
 		}
 
@@ -744,14 +738,17 @@ const emailService = {
 			}
 		};
 
-		// 全部站内收件人走本地投递；存在站外收件人时优先 CF，其次 Resend。
 		let deliveries;
 		if (allInternal) {
 			deliveries = this.sendInternal(c, context);
 		} else if (useCloudflareEmail) {
 			deliveries = this.sendCloudflare(c, context);
 		} else {
-			deliveries = this.sendResend(c, context);
+			const save = (params) => this.saveSentEmail(c, params);
+			deliveries = providerService.send(c, {
+				domain, resendTokens, providersSetting, aggregationEnabled,
+				sendParams, saveParams: context.saveParams, separate
+			}, save);
 		}
 
 		const emailResults = [];
@@ -863,7 +860,8 @@ const emailService = {
 			accountId, userId, name, subject, text, html, sendEmail, receiveEmail,
 			ccEmail = [], bccEmail = [],
 			providerId, messageId, sendType, useCloudflareEmail,
-			roleRow, r2Domain, attachments
+			roleRow, r2Domain, attachments,
+			provider = ''
 		} = params;
 		const imageDataList = params.imageDataList.map(item => ({
 			...item, contentId: `<${item.contentId.replace(/^<|>$/g, '')}>`
@@ -874,6 +872,7 @@ const emailService = {
 			status: useCloudflareEmail ? emailConst.status.DELIVERED : emailConst.status.SENT,
 			type: emailConst.type.SEND,
 			resendEmailId: providerId,
+			provider: provider,
 			recipient: JSON.stringify(receiveEmail.map(address => ({ address, name: '' }))),
 			cc: JSON.stringify(ccEmail.map(address => ({ address, name: '' }))),
 			bcc: JSON.stringify(bccEmail.map(address => ({ address, name: '' })))
@@ -900,7 +899,6 @@ const emailService = {
 		const attList = await attService.selectByEmailIds(c, [emailResult.emailId]);
 		emailResult.attList = attList;
 
-		// [S48] 按站点时区的「今天」分桶（原 dayjs().format 是 UTC 天，北京时间 08:00 才换天）
 		const dateStr = localDayStr();
 		let daySendTotal = await c.env.kv.get(kvConst.SEND_DAY_COUNT + dateStr);
 
@@ -1666,11 +1664,17 @@ const emailService = {
 		return { count: ownedIds.length, senders, blockedRules };
 	},
 
-	// 自研定制：立即删除所有垃圾邮件（物理删除，不进回收站）
-	async clearSpam(c, userId) {
+	async clearSpam(c, userId, accountId) {
+		accountId = Number(accountId);
+		if (!accountId || Number.isNaN(accountId)) throw new BizError(t('emptyAccountId'));
+		const accountRow = await accountService.selectById(c, accountId);
+		if (!accountRow) throw new BizError(t('senderAccountNotExist'));
+		if (accountRow.userId !== userId) throw new BizError(t('sendEmailNotCurUser'));
+
 		const rows = await orm(c).select({ emailId: email.emailId }).from(email)
 			.where(and(
 				eq(email.userId, userId),
+				eq(email.accountId, accountId),
 				eq(email.spam, 1),
 				eq(email.isDel, isDel.NORMAL)
 			)).all();
@@ -1721,20 +1725,7 @@ const emailService = {
 		).run();
 	},
 
-	async autoClean(c) {
-		const { autoCleanDays, autoCleanExclude, autoCleanDeletedOnly } = await settingService.query(c);
-		const days = Number(autoCleanDays);
-
-		if (!days || days <= 0) {
-			return;
-		}
-
-		const cutoff = dayjs().subtract(days, 'day').format('YYYY-MM-DD HH:mm:ss');
-		const excludeEmails = String(autoCleanExclude || '')
-			.split(/[,，]/)
-			.map(item => item.trim())
-			.filter(Boolean);
-
+	async autoCleanLegacy(c, cutoff, excludeEmails, onlyDeleted) {
 		let excludeUserIds = [];
 		if (excludeEmails.length) {
 			const rows = await orm(c)
@@ -1746,7 +1737,6 @@ const emailService = {
 		}
 
 		const batchSize = 95;
-		const onlyDeleted = Number(autoCleanDeletedOnly) === 1;
 
 		while (true) {
 			const conditions = [];
@@ -1778,6 +1768,130 @@ const emailService = {
 
 			if (rows.length < batchSize) {
 				break;
+			}
+		}
+	},
+
+	_cleanExcludeHit(row, excludeSet) {
+		if (!excludeSet.size) return false;
+		const norm = v => String(v || '').trim().toLowerCase();
+		// 发件人：send_email / sender_email
+		if (excludeSet.has(norm(row.sendEmail)) || excludeSet.has(norm(row.senderEmail))) return true;
+		// 收件人：to_email 直接匹配
+		if (excludeSet.has(norm(row.toEmail))) return true;
+		// 收件人：recipient / cc / bcc 是 JSON 数组字符串，取其中 address 匹配
+		for (const raw of [row.recipient, row.cc, row.bcc]) {
+			if (!raw) continue;
+			let list = [];
+			try {
+				const parsed = JSON.parse(raw);
+				if (Array.isArray(parsed)) list = parsed.map(x => (typeof x === 'string' ? x : x && x.address));
+			} catch (e) { /* 非 JSON 内容不参与匹配 */ }
+			for (const addr of list) {
+				if (excludeSet.has(norm(addr))) return true;
+			}
+		}
+		return false;
+	},
+
+	async autoClean(c) {
+		const { autoCleanDays, autoCleanExclude, autoCleanDeletedOnly, cleanSentOnly, cleanInboxOnly, cleanNooneOnly } = await settingService.query(c);
+		const days = Number(autoCleanDays);
+
+		if (!days || days <= 0) {
+			return;
+		}
+
+		const cutoff = dayjs().subtract(days, 'day').format('YYYY-MM-DD HH:mm:ss');
+		const excludeEmails = String(autoCleanExclude || '')
+			.split(/[,，]/)
+			.map(item => item.trim())
+			.filter(Boolean);
+		const onlyDeleted = Number(autoCleanDeletedOnly) === 1;
+		const sentOnly = Number(cleanSentOnly) === 1;
+		const inboxOnly = Number(cleanInboxOnly) === 1;
+		const nooneOnly = Number(cleanNooneOnly) === 1;
+
+		if (!onlyDeleted && !sentOnly && !inboxOnly && !nooneOnly) {
+			return await this.autoCleanLegacy(c, cutoff, excludeEmails, false);
+		}
+
+		let excludeUserIds = [];
+		if (excludeEmails.length) {
+			const rows = await orm(c)
+				.select({ userId: user.userId })
+				.from(user)
+				.where(sql`${user.email} COLLATE NOCASE IN (${sql.join(excludeEmails.map(email => sql`${email}`), sql`, `)})`)
+				.all();
+			excludeUserIds = rows.map(row => row.userId);
+		}
+		const excludedUserSet = new Set(excludeUserIds);
+		const excludeSet = new Set(excludeEmails.map(item => item.toLowerCase()));
+
+		const batchSize = 95;
+		let lastId = 0;
+
+		while (true) {
+			const scopeConds = [];
+			if (sentOnly) {
+				scopeConds.push(and(
+					eq(email.type, emailConst.type.SEND),
+					eq(email.isDel, isDel.NORMAL),
+					ne(email.status, emailConst.status.SAVING), // 排除草稿
+					lt(email.createTime, cutoff)
+				));
+			}
+			if (inboxOnly) {
+				scopeConds.push(and(
+					eq(email.type, emailConst.type.RECEIVE),
+					eq(email.isDel, isDel.NORMAL),
+					eq(email.spam, 0),
+					ne(email.status, emailConst.status.NOONE),
+					ne(email.status, emailConst.status.SAVING),
+					lt(email.createTime, cutoff)
+				));
+			}
+			if (onlyDeleted) {
+				scopeConds.push(and(eq(email.isDel, isDel.DELETE), lt(email.deleteTime, cutoff)));
+			}
+			if (nooneOnly) {
+				scopeConds.push(and(eq(email.status, emailConst.status.NOONE), lt(email.createTime, cutoff)));
+			}
+
+			const rows = await orm(c)
+				.select({
+					emailId: email.emailId,
+					userId: email.userId,
+					sendEmail: email.sendEmail,
+					senderEmail: email.senderEmail,
+					toEmail: email.toEmail,
+					recipient: email.recipient,
+					cc: email.cc,
+					bcc: email.bcc
+				})
+				.from(email)
+				.where(and(
+					gt(email.emailId, lastId),
+					or(...scopeConds),
+					sql`NOT (${email.spam} = 1 AND ${email.isDel} = 0)`
+				))
+				.orderBy(asc(email.emailId))
+				.limit(batchSize)
+				.all();
+
+			if (!rows.length) {
+				break;
+			}
+			lastId = rows[rows.length - 1].emailId;
+
+			const toDelete = [];
+			for (const row of rows) {
+				if (excludedUserSet.has(row.userId)) continue;
+				if (this._cleanExcludeHit(row, excludeSet)) continue;
+				toDelete.push(row.emailId);
+			}
+			if (toDelete.length) {
+				await this.physicsDelete(c, { emailIds: toDelete.join(',') });
 			}
 		}
 	},
