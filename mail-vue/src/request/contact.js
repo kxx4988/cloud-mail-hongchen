@@ -1,4 +1,3 @@
-// [S66] 联系人请求层
 import http from "@/axios/index.js";
 
 export function contactList(text) {
@@ -17,6 +16,6 @@ export function contactDelete(contactId) {
     return http.delete('/contact/delete', {params: {contactId}})
 }
 
-export function contactBatchAdd(emails) {
-    return http.post('/contact/batchAdd', {emails})
+export function contactBatchAdd(data) {
+    return http.post('/contact/batchAdd', Array.isArray(data) ? {emails: data} : data)
 }

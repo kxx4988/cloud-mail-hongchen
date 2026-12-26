@@ -5,7 +5,6 @@ import {useSettingStore} from "@/store/setting.js";
 import {cvtR2Url} from "@/utils/convert.js";
 import {spaTokenUserId} from "@/utils/spa-token.js";
 
-// [S72] 需要展开左侧账号面板的页面白名单：路由后置钩子与 layout/main 的 resize 处理共用一份，
 // 避免两处各写一份、新增页面时漏改（原先 content 就是这样漏掉的）。
 export const ACCOUNT_PANEL_PAGES = ['content', 'email', 'send', 'deleted', 'spam']
 
@@ -77,17 +76,6 @@ const routes = [
                     menu: true
                 }
             },
-            {
-                // [S66] 联系人（所有登录用户可用，静态注册，不挂权限）
-                path: '/contact',
-                name: 'contact',
-                component: () => import('@/views/contact/index.vue'),
-                meta: {
-                    title: 'contact',
-                    name: 'contact',
-                    menu: true
-                }
-            },
         ]
 
     },
@@ -141,7 +129,6 @@ router.beforeEach((to, from, next) => {
 
     let token = localStorage.getItem('token')
 
-    // [S33] Telegram「网页版」免登录深链兜底：链接 token 优先于本地会话（跨账号也切换）。
     // init/init.js 启动时已处理并清掉地址栏的 t；这里只覆盖「带 t 的路由导航」场景。
     // 解析失败（非 JWT）→ 忽略链接 token，保留本地会话。
     if (typeof to.query.t === 'string' && to.query.t) {
@@ -223,7 +210,6 @@ router.afterEach((to) => {
     }
 
     const uiStore = useUiStore()
-    // [S72] 账号面板展开判定必须先看白名单、再看 menu：
     // 详情页 content 的 meta.menu 是 false，原先整段被 menu 判断包住 → 从联系人（menu=true，会收起面板）
     // 返回详情时这段不执行，accountShow 一直停在 false，表现为「退回详情后侧栏账号面板不见了」。
     if (ACCOUNT_PANEL_PAGES.includes(to.meta.name)) {

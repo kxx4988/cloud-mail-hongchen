@@ -118,5 +118,15 @@ const routers = {
             name: 'analysis',
             menu: true
         }
+    }],
+    'contact:add': [{
+        path: '/contact',
+        name: 'contact',
+        component: () => import('@/views/contact/index.vue'),
+        meta: {
+            title: 'contact',
+            name: 'contact',
+            menu: true
+        }
     }]
 }

@@ -138,6 +138,11 @@
                                  size="small" :placeholder="$t('total')">
                 </el-input-number>
               </span>
+              <span class="send-num" v-if="data.permKey === 'contact:add'" @click.stop>
+                <el-input-number v-model="form.contactCount" controls-position="right" :min="0" :max="99999"
+                                 size="small" :placeholder="$t('total')">
+                </el-input-number>
+              </span>
             </div>
           </template>
         </el-tree>
@@ -191,6 +196,7 @@ const form = reactive({
   sendType: 'count',
   sendCount: 0,
   accountCount: 0,
+  contactCount: 100,
   sort: 0,
   isDefault: 0,
   availDomain: []
@@ -336,6 +342,7 @@ function resetForm() {
   form.sendType = 'count'
   form.sendCount = 0
   form.accountCount = 0
+  form.contactCount = 100
   form.banEmail = []
   form.availDomain = []
   tree.value.setCheckedKeys([])
@@ -352,6 +359,7 @@ function openRoleSet(role) {
   form.sendType = role.sendType
   form.sendCount = role.sendCount
   form.accountCount = role.accountCount
+  form.contactCount = role.contactCount ?? 100
   form.banEmail = role.banEmail
   form.availDomain = role.availDomain
   nextTick(() => {

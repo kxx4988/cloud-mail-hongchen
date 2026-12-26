@@ -41,15 +41,15 @@ const dbInit = {
 		// [官方 v3.5.0] 邮件列表按 user_id+create_time 的新索引
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
-		await this.v3_6GatewayDB(c);
-		await this.v3_6HbDB(c);
 		await this.v3_6NooneNotifyDB(c);
 		await this.v3_6ImapPwdDB(c);
 		await this.v3_6ContactDB(c);
 		await this.v3_6SendProviderDB(c);
 		await this.v3_7AutoCleanScopeDB(c);
 		await this.v3_8CleanExcludeDB(c);
-		await this.v3_8ImapFailLimitDB(c);
+		await this.v3_10SettingExtDB(c);
+		await this.v3_11ContactPermDB(c);
+		await this.v3_12ExtFuncPermDB(c);
 		// 官方 v3.6.0 原有：首次初始化时按 ADMIN / PASSWORD 创建管理员账号。
 		// 必须在 role 表有默认身份之后执行（v1_1DB 已插入「普通用户」）。
 		await userService.initAdmin(c);
@@ -62,6 +62,8 @@ const dbInit = {
 		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_create_time ON email(user_id, create_time)`).run();
 	},
 
+	// 新增登录验证两列。官方原版把两列放在同一个 db.batch 里，只要第一列已存在整批就失败、
+	// 第二列永远加不上（B19 教训），这里改为逐列独立 try/catch。
 	async v3_6DB(c) {
 		try {
 			await c.env.db.prepare(`
@@ -85,32 +87,7 @@ const dbInit = {
 		}
 	},
 
-	async v3_6GatewayDB(c) {
-		try {
-			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN imap_gateway_domain TEXT NOT NULL DEFAULT ''`).run();
-		} catch (e) {
-			console.warn(`跳过字段：${e.message}`);
-		}
-	},
-
-	async v3_6HbDB(c) {
-		const cols = [
-			`ALTER TABLE setting ADD COLUMN imap_hb_key TEXT NOT NULL DEFAULT ''`,
-			`ALTER TABLE setting ADD COLUMN imap_hb_time TEXT NOT NULL DEFAULT ''`,
-			`ALTER TABLE setting ADD COLUMN imap_hb_first_time TEXT NOT NULL DEFAULT ''`,
-			`ALTER TABLE setting ADD COLUMN imap_hb_version TEXT NOT NULL DEFAULT ''`,
-			`ALTER TABLE setting ADD COLUMN imap_hb_cert_days INTEGER NOT NULL DEFAULT -1`,
-			`ALTER TABLE setting ADD COLUMN imap_hb_domain TEXT NOT NULL DEFAULT ''`
-		];
-		for (const sql of cols) {
-			try {
-				await c.env.db.prepare(sql).run();
-			} catch (e) {
-				console.warn(`跳过字段：${e.message}`);
-			}
-		}
-	},
-
+	// 默认 1（推），保证加列瞬间行为与加列前一致。
 	async v3_6NooneNotifyDB(c) {
 		try {
 			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN tg_noone_notify INTEGER NOT NULL DEFAULT 1`).run();
@@ -119,6 +96,9 @@ const dbInit = {
 		}
 	},
 
+	// 原先靠 imap-password-service 里的 module 级 flag 懒建表：D1 跨 isolate 共享，而内存标记不共享，
+	// 新 isolate 首个请求仍会去建表、并发首请求还可能重复建表；且 list() 漏了调用 → 个人设置直接 500。
+	// 这里把 DDL 收回 init.js（与 service 内原语句逐列一致），建表与索引分别独立 try/catch，可重复执行。
 	async v3_6ImapPwdDB(c) {
 		try {
 			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS imap_password (
@@ -144,6 +124,7 @@ const dbInit = {
 		}
 	},
 
+	// 幂等：CREATE TABLE/INDEX IF NOT EXISTS，独立 try/catch，不碰任何现有表（B19/B24 规矩）。
 	async v3_6ContactDB(c) {
 		try {
 			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS contact (
@@ -220,6 +201,7 @@ const dbInit = {
 		}
 	},
 
+	// 全部 IF NOT EXISTS / 逐列 try-catch，重复执行不报错（B19 教训）
 	async v3_4NotifyBindDB(c) {
 		try {
 			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS notify_bind (
@@ -336,6 +318,7 @@ const dbInit = {
 
 
 	async v3_0DB(c) {
+		// [B27] 原本三条 ALTER 合在一个原子 batch：全新库上 email.code 列已随建表存在，第一条 ALTER 撞 duplicate column 会导致整批回滚，连累 setting 的 ai_code / ai_code_filter 缺列。拆为三条独立语句，各自兜底。
 		try {
 			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN code TEXT NOT NULL DEFAULT '';`).run();
 		} catch (e) {
@@ -634,6 +617,9 @@ const dbInit = {
 
 		await Promise.all(promises);
 
+		// [B25] 预检到 batch 整段加保护：并发 init 下两个请求可能同时通过预检，
+		// 一个 ALTER 成功后另一个撞 duplicate column。batch 是原子的（失败整批回滚），
+		// catch 住只少一次回填，不让 init 中断（否则 userId/setting 初始化跑不到 → 500 且库空）。
 		try {
 			const nameColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('email') WHERE name = 'to_email' limit 1`).first();
 
@@ -846,6 +832,8 @@ const dbInit = {
 			text TEXT,
 			create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
 			is_del INTEGER DEFAULT 0 NOT NULL,
+			-- [B25] 全新库建表即建全 29 列（官方 22 + 自研 7），使后续 ALTER 迁移在空库上全部空跑，
+			-- 根治「预检+裸 batch」在并发 init 下的 duplicate column 500。每列定义与对应 ALTER 逐字一致。
 			type INTEGER NOT NULL DEFAULT 0,
 			status INTEGER NOT NULL DEFAULT 0,
 			resend_email_id TEXT,
@@ -930,7 +918,7 @@ const dbInit = {
 			create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
 			user_id INTEGER NOT NULL,
 			is_del INTEGER DEFAULT 0 NOT NULL,
-			name TEXT NOT NULL DEFAULT ''
+			name TEXT NOT NULL DEFAULT '' -- [B25] 全新库建表即含 name，initAccountName 在空库上直接早退
 		  )
 		`).run();
 
@@ -963,6 +951,8 @@ const dbInit = {
 
 	async receiveEmailToRecipient(c) {
 
+		// [B25] 整段（含 batch 前的 SELECT）加保护：并发下对方请求已 DROP receive_email 时，
+		// 这里的 SELECT 会抛 no such column，只包 batch 挡不住。batch 原子，失败整批回滚。
 		try {
 			const receiveEmailColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('email') WHERE name = 'receive_email' limit 1`).first();
 
@@ -992,6 +982,8 @@ const dbInit = {
 
 	async initAccountName(c) {
 
+		// [B25] 整段（含 batch 前的 SELECT）加保护：并发 init 下两个请求同时预检到无 name，
+		// 一个 ALTER 成功后另一个撞 duplicate column；batch 原子，失败整批回滚不中断 init。
 		try {
 			const nameColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('account') WHERE name = 'name' limit 1`).first();
 
@@ -1101,6 +1093,7 @@ const dbInit = {
 		}
 	},
 
+	// 迁移只填空列（不会覆盖用户已改过的新值），每行独立取值。
 	async v3_8CleanExcludeDB(c) {
 		const cols = [
 			`ALTER TABLE setting ADD COLUMN clean_sent_exclude TEXT NOT NULL DEFAULT ''`,
@@ -1132,17 +1125,157 @@ const dbInit = {
 			}
 		}
 	},
-	async v3_8ImapFailLimitDB(c) {
-		const cols = [
-			`ALTER TABLE setting ADD COLUMN imap_fail_limit INTEGER NOT NULL DEFAULT 30`,
-			`ALTER TABLE setting ADD COLUMN imap_fail_window INTEGER NOT NULL DEFAULT 900`
-		];
-		for (const sql of cols) {
+
+	// 阶段三后 setting 已 DROP 这 10 列，新部署/升级走默认值；之后 /init 重跑不再复制，保证 setting_ext 唯一读源。
+	async v3_10SettingExtDB(c) {
+		try {
+			await c.env.db.prepare(`
+				CREATE TABLE IF NOT EXISTS setting_ext (
+					id INTEGER PRIMARY KEY,
+					imap_gateway_domain TEXT NOT NULL DEFAULT '',
+					imap_hb_key TEXT NOT NULL DEFAULT '',
+					imap_hb_time TEXT NOT NULL DEFAULT '',
+					imap_hb_first_time TEXT NOT NULL DEFAULT '',
+					imap_hb_version TEXT NOT NULL DEFAULT '',
+					imap_hb_cert_days INTEGER NOT NULL DEFAULT -1,
+					imap_hb_domain TEXT NOT NULL DEFAULT '',
+					imap_fail_limit INTEGER NOT NULL DEFAULT 30,
+					imap_fail_window INTEGER NOT NULL DEFAULT 900,
+					ai_compose_config TEXT NOT NULL DEFAULT '{}',
+					ai_signature_config TEXT NOT NULL DEFAULT '{}'
+				)
+			`).run();
 			try {
-				await c.env.db.prepare(sql).run();
+				await c.env.db.prepare(`ALTER TABLE setting_ext ADD COLUMN ai_signature_config TEXT NOT NULL DEFAULT '{}'`).run();
 			} catch (e) {
-				console.warn(`跳过字段：${e.message}`);
+				console.warn(`跳过 setting_ext 新列：${e.message}`);
 			}
+			const ins = await c.env.db.prepare(`INSERT OR IGNORE INTO setting_ext (id) VALUES (1)`).run();
+			if (!ins.meta?.changes) {
+				return; // 行已存在：不重复复制，保证 setting_ext 为唯一读源
+			}
+		} catch (e) {
+			console.warn(`跳过 setting_ext 建表：${e.message}`);
+			return;
+		}
+		// 仅当 setting 表仍存在旧列（老库首次升级）时才复制；新部署/DROP 后跳过，避免 10 条 no such column 噪声
+		let oldCols = [];
+		try {
+			const info = await c.env.db.prepare(`PRAGMA table_info(setting)`).all();
+			oldCols = new Set((info.results || []).map(r => r.name));
+		} catch (e) {
+			console.warn(`读取 setting 列信息失败：${e.message}`);
+		}
+		const cols = [
+			['imap_gateway_domain', "''"],
+			['imap_hb_key', "''"],
+			['imap_hb_time', "''"],
+			['imap_hb_first_time', "''"],
+			['imap_hb_version', "''"],
+			['imap_hb_cert_days', '-1'],
+			['imap_hb_domain', "''"],
+			['imap_fail_limit', '30'],
+			['imap_fail_window', '900'],
+			['ai_compose_config', "'{}'"]
+		];
+		for (const [col, def] of cols) {
+			if (!oldCols.has(col)) continue;
+			try {
+				await c.env.db.prepare(
+					`UPDATE setting_ext SET ${col} = (SELECT ${col} FROM setting LIMIT 1) WHERE id = 1 AND ${col} = ${def}`
+				).run();
+			} catch (e) {
+				console.warn(`跳过列复制 ${col}：${e.message}`);
+			}
+		}
+	},
+
+	async v3_11ContactPermDB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE role ADD COLUMN contact_count INTEGER NOT NULL DEFAULT 100`).run();
+		} catch (e) {
+			console.warn(`跳过 role 新列：${e.message}`);
+		}
+		try {
+			const groupRow = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE name = '联系人' AND pid = 0 LIMIT 1`).first();
+			let groupId = groupRow?.perm_id;
+			if (!groupId) {
+				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 0) AS maxId FROM perm`).first();
+				groupId = Number(idRow?.maxId || 0) + 1;
+				await c.env.db.prepare(`INSERT INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES (?, '联系人', '', 0, 1, 2.05)`)
+					.bind(groupId).run();
+			} else {
+				await c.env.db.prepare(`UPDATE perm SET sort = 2.05 WHERE perm_id = ? AND sort != 2.05`).bind(groupId).run();
+			}
+			const permRow = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE perm_key = 'contact:add' LIMIT 1`).first();
+			let permId = permRow?.perm_id;
+			if (!permId) {
+				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 0) AS maxId FROM perm`).first();
+				permId = Number(idRow?.maxId || 0) + 1;
+				await c.env.db.prepare(`INSERT INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES (?, '联系人添加', 'contact:add', ?, 2, 0)`)
+					.bind(permId, groupId).run();
+			}
+			const roleRow = await c.env.db.prepare(`SELECT role_id FROM role WHERE is_default = 1 ORDER BY role_id LIMIT 1`).first();
+			if (roleRow?.role_id && permId) {
+				await c.env.db.prepare(`INSERT INTO role_perm (role_id, perm_id)
+					SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM role_perm WHERE role_id = ? AND perm_id = ?)`)
+					.bind(roleRow.role_id, permId, roleRow.role_id, permId).run();
+			}
+		} catch (e) {
+			console.warn(`跳过联系人权限初始化：${e.message}`);
+		}
+	},
+
+	// 所有现有身份默认勾选 ai:compose；建 user_signature 个人签名表（建站超管仍用 setting_ext 站点签名）。
+	async v3_12ExtFuncPermDB(c) {
+		try {
+			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS user_signature (
+				user_id INTEGER PRIMARY KEY,
+				config TEXT NOT NULL DEFAULT '{}'
+			)`).run();
+		} catch (e) {
+			console.warn(`跳过 user_signature 建表：${e.message}`);
+		}
+		try {
+			const groupRow = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE name = '扩展功能' AND pid = 0 LIMIT 1`).first();
+			let groupId = groupRow?.perm_id;
+			if (!groupId) {
+				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 0) AS maxId FROM perm`).first();
+				groupId = Number(idRow?.maxId || 0) + 1;
+				await c.env.db.prepare(`INSERT INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES (?, '扩展功能', '', 0, 1, 2.05)`)
+					.bind(groupId).run();
+			} else {
+				await c.env.db.prepare(`UPDATE perm SET sort = 2.05 WHERE perm_id = ? AND sort != 2.05`).bind(groupId).run();
+			}
+			const contactPermRow = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE perm_key = 'contact:add' LIMIT 1`).first();
+			if (contactPermRow?.perm_id) {
+				await c.env.db.prepare(`UPDATE perm SET pid = ?, sort = 0 WHERE perm_id = ? AND pid != ?`)
+					.bind(groupId, contactPermRow.perm_id, groupId).run();
+			}
+			const oldGroupRow = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE name = '联系人' AND pid = 0 LIMIT 1`).first();
+			if (oldGroupRow?.perm_id) {
+				const childRow = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE pid = ? LIMIT 1`).bind(oldGroupRow.perm_id).first();
+				if (!childRow) {
+					await c.env.db.prepare(`DELETE FROM perm WHERE perm_id = ?`).bind(oldGroupRow.perm_id).run();
+				}
+			}
+			const aiPermRow = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE perm_key = 'ai:compose' LIMIT 1`).first();
+			let aiPermId = aiPermRow?.perm_id;
+			if (!aiPermId) {
+				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 0) AS maxId FROM perm`).first();
+				aiPermId = Number(idRow?.maxId || 0) + 1;
+				await c.env.db.prepare(`INSERT INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES (?, 'AI功能', 'ai:compose', ?, 2, 1)`)
+					.bind(aiPermId, groupId).run();
+			} else {
+				await c.env.db.prepare(`UPDATE perm SET pid = ?, name = 'AI功能' WHERE perm_id = ? AND (pid != ? OR name != 'AI功能')`)
+					.bind(groupId, aiPermId, groupId).run();
+			}
+			await c.env.db.prepare(`INSERT INTO role_perm (role_id, perm_id)
+				SELECT role.role_id, ? FROM role
+				WHERE NOT EXISTS (SELECT 1 FROM role_perm rp WHERE rp.role_id = role.role_id AND rp.perm_id = ?)`)
+				.bind(aiPermId, aiPermId).run();
+		} catch (e) {
+			console.warn(`跳过扩展功能权限初始化：${e.message}`);
 		}
 	}
 };

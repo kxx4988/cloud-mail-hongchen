@@ -54,7 +54,6 @@
     <div class="preference-item">
       <div class="title">{{$t('spamRuleTitle')}}</div>
       <div class="spam-rule-desc">{{$t('spamRuleDesc')}}</div>
-      <!-- [S35] 同通知区块：加载失败显示原因 + 重试 -->
       <div v-if="spamLoadError" class="notify-load-error">
         <span>{{ spamLoadError }}</span>
         <el-button link type="primary" @click="retrySpamLoad">{{$t('retryLoad')}}</el-button>
@@ -74,8 +73,8 @@
             : $t('spamRuleCount', {n: spamRuleList.length}) }}
         </span>
       </div>
-      <div v-if="filteredSpamRuleList.length" class="spam-rule-list">
-        <div v-for="item in filteredSpamRuleList" :key="item.ruleId" class="spam-rule-row">
+      <div v-if="pagedSpamRuleList.length" class="spam-rule-list">
+        <div v-for="item in pagedSpamRuleList" :key="item.ruleId" class="spam-rule-row">
           <div class="spam-rule-main">
             <span class="spam-rule-text">{{ item.ruleValue }}</span>
             <span class="spam-rule-tag">{{ item.ruleType === 1 ? $t('spamRuleTypeDomain') : $t('spamRuleTypeEmail') }}</span>
@@ -86,8 +85,16 @@
       </div>
       <div v-else-if="spamRuleList.length" class="spam-rule-empty">{{$t('spamRuleFilterEmptyTip')}}</div>
       <div v-else class="spam-rule-empty">{{$t('spamRuleEmptyTip')}}</div>
+      <div v-if="filteredSpamRuleList.length > SPAM_RULE_PAGE_SIZE" class="spam-rule-pagination">
+        <el-pagination v-model:current-page="spamRulePage"
+                       :page-size="SPAM_RULE_PAGE_SIZE"
+                       :pager-count="5"
+                       :total="filteredSpamRuleList.length"
+                       layout="prev, pager, next"
+                       background
+                       small/>
+      </div>
     </div>
-    <!-- [S23] 自研：通知设置（用自己的 Telegram 机器人收自己账号的新邮件） -->
     <div class="preference-item">
       <div class="title">{{$t('notifyBindTitle')}}</div>
       <div class="notify-desc">{{$t('notifyBindDesc')}}</div>
@@ -98,12 +105,10 @@
         <span v-if="siteBotUsername" class="notify-guide-tip">{{$t('notifyFollowTip')}}</span>
         <span v-else class="notify-guide-missing">{{$t('notifySiteBotMissing')}}</span>
       </div>
-      <!-- [S35] 列表加载失败不再静默吞掉：显示原因 + 重试，避免偶发失败只能靠刷新 -->
       <div v-if="notifyLoadError" class="notify-load-error">
         <span>{{ notifyLoadError }}</span>
         <el-button link type="primary" @click="retryNotifyLoad">{{$t('retryLoad')}}</el-button>
       </div>
-      <!-- [S29] 管理员设了上限才提示；达到上限直接禁用输入与按钮 -->
       <div v-if="notifyLimit > 0" class="notify-hint">
         <template v-if="notifyLimitReached">{{ $t('notifyLimitReached', { n: notifyLimit }) }}</template>
         <template v-else>{{ $t('notifyLimitHint', { n: notifyLimit, c: notifyBinds.length }) }}</template>
@@ -123,7 +128,6 @@
             <div class="notify-main">
               <span class="notify-text">{{ item.botUsername ? '@' + item.botUsername : $t('notifyChannelTelegram') }}</span>
               <span class="notify-tag">{{ item.target }}</span>
-              <!-- [S28] 停用与失效只说一个：有失效原因就直接说「已失效」，避免「已停用 已失效」两个标签重复 -->
               <span class="notify-tag"
                     :class="{ 'notify-tag-off': !item.enabled, 'notify-tag-err': !item.enabled && item.lastError }">
                 {{ item.enabled ? $t('notifyEnabled') : (item.lastError ? $t('notifyInvalidTag') : $t('notifyDisabled')) }}
@@ -140,7 +144,6 @@
       </div>
       <div v-else class="notify-empty">{{$t('notifyEmptyTip')}}</div>
 
-      <!-- [S27] 编辑绑定：token 留空 = 不修改 token（接口永不返回明文，无法回填） -->
       <el-dialog v-model="notifyEditVisible" :title="$t('notifyEditTitle')" width="420px" append-to-body>
         <div class="notify-edit-row">
           <span class="notify-edit-label">{{ $t('notifyEditBot') }}</span>
@@ -159,7 +162,6 @@
         </template>
       </el-dialog>
     </div>
-    <!-- [S32] 自研：Bot 查询命令（安装后可在自己的 Telegram bot 菜单里发命令查邮件） -->
     <div class="preference-item">
       <div class="title">{{$t('botCmdTitle')}}</div>
       <div class="botcmd-desc">{{$t('botCmdDesc')}}</div>
@@ -203,14 +205,10 @@
             <span class="botcmd-value">{{ item.cmdLastUsed ? shortTime(item.cmdLastUsed) : $t('botCmdNever') }}</span>
           </div>
         </div>
-        <!-- [S34] 停用只管推送，已装的命令仍可用，避免用户以为整个 bot 停了 -->
         <div v-if="!item.enabled" class="botcmd-tip">{{$t('botCmdDisabledTip')}}</div>
       </div>
     </div>
-    <!-- [S37] 自研：第三方客户端（IMAP）应用密码 -->
     <div class="preference-item">
-      <!-- [S37] 标题后跟一行括号小字，窄屏自动换行 -->
-      <!-- [S51] 网关地址可信度三档：已配置 > 推断但连过 > 纯推断 -->
       <div class="title">
         {{$t('imapPwTitle')}}
         <span v-if="imapGwConfigured" class="imap-gw-hint is-on">{{ $t('imapPwGwBadgeConfigured', { h: imapGatewayHost }) }}</span>
@@ -218,13 +216,11 @@
         <span v-else class="imap-gw-hint">{{ $t('imapPwGwHintInferred') }}</span>
       </div>
       <div class="botcmd-desc">{{$t('imapPwDesc')}}</div>
-      <!-- [S50] 服务器地址直接摊在卡片上：不用点「使用说明」也知道客户端该填什么 -->
       <div class="imap-server-line">{{ $t(imapGwNeedInferTag ? 'imapPwServerLineInferred' : 'imapPwServerLine', { h: imapGatewayHost }) }}</div>
       <div class="imap-head">
         <span class="imap-status" :class="{'imap-status-on': imapPwList.length}">
           {{ imapPwList.length ? $t('imapPwCount', {n: imapPwList.length}) : $t('imapPwNone') }}
         </span>
-        <!-- [S37] 用独立的 .imap-actions：.botcmd-actions 是 TG bot 卡片的竖排容器，复用会挤成一列 -->
         <div class="imap-actions">
           <el-button size="small" @click="openImapPanel('help')">{{$t('imapPwHelpBtn')}}</el-button>
           <el-button type="primary" size="small" :disabled="imapCreateDisabled" @click="openImapPanel('create')">
@@ -235,7 +231,6 @@
       </div>
       <div v-if="imapCreateDisabled" class="botcmd-tip">{{$t('imapPwLimitTip')}}</div>
     </div>
-    <!-- [S46] 网关部署卡片 2026-11-19 已搬到「系统设置」（普通用户不需要看到），此处不再有入口 -->
     <div class="preference-item">
       <div class="title">{{$t('noticeTitle')}}</div>
       <div class="language-row setting-row">
@@ -254,10 +249,7 @@
         <el-button type="primary" @click="deleteConfirm">{{$t('deleteUserBtn')}}</el-button>
       </div>
     </div>
-    <!-- [S37] IMAP 应用密码：使用说明 / 生成 / 一次性密码 / 管理 -->
-    <!-- [S37] IMAP 弹窗：说明 / 生成 / 一次性密码 / 管理统一到同一个 dialog。
          原先 4 个独立 el-dialog 只有最后一个能正常渲染，且模板里 imapAccounts 变量名写错会让生成弹窗直接渲染报错。 -->
-    <!-- [S46] 弹窗标题不再用嵌套三元，改走 computed（install 面板已随卡片搬去系统设置） -->
     <el-dialog v-model="imapManageVisible" class="imap-dialog"
                :title="imapDialogTitle"
                width="min(620px, 94vw)" append-to-body>
@@ -331,7 +323,6 @@
           <div class="imap-manage-main">
             <div class="imap-manage-title">
               <template v-if="imapRenamingId === item.imapPasswordId">
-                <!-- [S37] 行内改名：失焦/回车保存，Esc 或「取消」退出；取消按钮 mousedown.prevent
                      防止 input 先失焦触发保存（否则点取消会变成保存） -->
                 <el-input class="imap-rename-input" v-model="imapRenameValue" size="small" maxlength="50"
                           :placeholder="$t('imapPwNamePlaceholder')"
@@ -351,7 +342,6 @@
                     <path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
                   </svg>
                 </span>
-                <!-- [S37] 绑定邮箱常显，方便管理（list 接口已返回 accountEmail） -->
                 <span class="imap-manage-email">{{ item.accountEmail }}</span>
                 <span v-if="item.status === 1" class="imap-manage-tag-off">{{$t('imapPwDisabledTag')}}</span>
               </template>
@@ -396,12 +386,12 @@
   </div>
 </template>
 <script setup>
-import {reactive, ref, computed, defineOptions, onMounted, nextTick} from 'vue'
+import {reactive, ref, computed, watch, defineOptions, onMounted, nextTick} from 'vue'
 import {ElMessage} from "element-plus";
 import {resetPassword, userDelete} from "@/request/my.js";
 import {spamRuleList as fetchSpamRules, spamRuleAdd, spamRuleDelete} from "@/request/spam.js";
 import {notifyList as fetchNotifyBinds, notifySiteBot, notifySave, notifyDelete, notifyToggle, notifyUpdate, notifyCmdInstall, notifyCmdUninstall} from "@/request/notify.js";
-import {imapAccounts as imapAccountsFn, imapPwList as imapPwListFn, imapPwCreate as imapPwCreateFn, imapPwReset as imapPwResetFn, imapPwSetStatus as imapPwSetStatusFn, imapPwRename as imapPwRenameFn, imapPwDelete as imapPwDeleteFn} from "@/request/imap.js"; // [S37]
+import {imapAccounts as imapAccountsFn, imapPwList as imapPwListFn, imapPwCreate as imapPwCreateFn, imapPwReset as imapPwResetFn, imapPwSetStatus as imapPwSetStatusFn, imapPwRename as imapPwRenameFn, imapPwDelete as imapPwDeleteFn} from "@/request/imap.js";
 import {useUserStore} from "@/store/user.js";
 import router from "@/router/index.js";
 import {accountSetName} from "@/request/account.js";
@@ -410,7 +400,6 @@ import {useI18n} from "vue-i18n";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import ThemeSelector from "@/components/theme-selector/index.vue";
-// [S68] 时间显示统一走 utils/day.js 的 localDayjs（UTC 裸串 → 浏览器时区）
 import {localDayjs} from "@/utils/day.js";
 
 const { t } = useI18n()
@@ -420,6 +409,8 @@ const spamRuleList = ref([])
 const spamRuleInput = ref('')
 const spamRuleKeyword = ref('')
 const spamRuleAdding = ref(false)
+const SPAM_RULE_PAGE_SIZE = 5
+const spamRulePage = ref(1)
 
 // 即时筛选：纯前端过滤，不发请求
 const filteredSpamRuleList = computed(() => {
@@ -428,6 +419,23 @@ const filteredSpamRuleList = computed(() => {
     return spamRuleList.value
   }
   return spamRuleList.value.filter(item => String(item.ruleValue || '').toLowerCase().includes(kw))
+})
+
+const pagedSpamRuleList = computed(() => {
+  const list = filteredSpamRuleList.value
+  const maxPage = Math.max(1, Math.ceil(list.length / SPAM_RULE_PAGE_SIZE))
+  const page = Math.min(Math.max(1, spamRulePage.value), maxPage)
+  return list.slice((page - 1) * SPAM_RULE_PAGE_SIZE, page * SPAM_RULE_PAGE_SIZE)
+})
+
+watch(spamRuleKeyword, () => {
+  spamRulePage.value = 1
+})
+watch(filteredSpamRuleList, () => {
+  const maxPage = Math.max(1, Math.ceil(filteredSpamRuleList.value.length / SPAM_RULE_PAGE_SIZE))
+  if (spamRulePage.value > maxPage) {
+    spamRulePage.value = maxPage
+  }
 })
 
 function loadSpamRules() {
@@ -453,6 +461,7 @@ function addSpamRule() {
       plain: true
     })
     spamRuleInput.value = ''
+    spamRulePage.value = 1
     loadSpamRules()
   }).catch((e) => {
     console.error(e)
@@ -468,24 +477,22 @@ function removeSpamRule(item) {
       type: 'success',
       plain: true
     })
+    spamRulePage.value = 1
     loadSpamRules()
   }).catch((e) => {
     console.error(e)
   })
 }
 
-// [S23] 自研：通知设置（用户用自己的 Telegram 机器人收自己账号的新邮件）
 const notifyBinds = ref([])
 const notifyToken = ref('')
 const notifyChatId = ref('')
 const notifySaving = ref(false)
 const notifyError = ref('')
 const siteBotUsername = ref('')
-// [S29] 每个用户可绑数量上限（0 = 不限制），由系统设置决定
 const notifyLimit = ref(0)
 const notifyLimitReached = computed(() => notifyLimit.value > 0 && notifyBinds.value.length >= notifyLimit.value)
 
-// [S35] 加载失败不再静默（原 catch 只 console.error，偶发失败时页面空态、用户只能刷新碰运气）
 const notifyLoadError = ref('')
 const spamLoadError = ref('')
 
@@ -509,7 +516,6 @@ function loadSiteBot() {
   })
 }
 
-// [S35] 失败后手动重试
 function retryNotifyLoad() {
   notifyLoadError.value = ''
   loadNotifyBinds()
@@ -582,7 +588,6 @@ function toggleNotify(item, value) {
   })
 }
 
-// [S27] 编辑绑定：token 输入框故意留空，留空就是「不修改 token」
 const notifyEditVisible = ref(false)
 const notifyEditItem = ref(null)
 const notifyEditToken = ref('')
@@ -623,7 +628,6 @@ function submitEditNotify() {
   })
 }
 
-// [S32] 自研：Bot 查询命令（安装 / 重新安装 / 删除）
 const cmdBusyId = ref(0)
 
 function installCmd(item) {
@@ -686,7 +690,6 @@ function uninstallCmd(item) {
   })
 }
 
-// [S37] 自研：第三方客户端（IMAP）应用密码
 const imapPwList = ref([])
 const imapAccountsList = ref([])
 const imapPwLimit = 5
@@ -699,7 +702,6 @@ const imapCreateDisabled = computed(() => {
   const accounts = imapAccountsList.value.length ? imapAccountsList.value : (userStore.user?.account ? [userStore.user.account] : [])
   return accounts.some(a => (cnt[a.accountId] || 0) >= imapPwLimit)
 })
-// [S37] 弹窗合并：一个 dialog 承载 4 种面板，只用 imapManageVisible 控制显隐
 const imapPanel = ref('manage')
 const imapManageVisible = ref(false)
 const imapCreateAccountId = ref(0)
@@ -747,7 +749,6 @@ function submitImapCreate() {
   if (!imapCreateAccountId.value) {
     return
   }
-  // [S59] 名称必填，与改名保持同一套规则（后端也会拦，这里先挡一次省请求）
   const name = String(imapCreateName.value || '').trim().slice(0, 50)
   if (!name) {
     ElMessage.warning(t('imapPwNameRequired'))
@@ -798,8 +799,6 @@ function fallbackCopy(text) {
   document.body.removeChild(ta)
 }
 
-// [S46] 网关部署（生成安装命令）2026-11-19 已搬到「系统设置」，仅管理员可见。
-// [S50] 「使用说明」里的服务器域名改为读服务端配置（setting.imap_gateway_domain，
 //   由 websiteConfig 下发），不再读 localStorage/写死推导值——这样普通用户、换设备看到的都一致；
 //   管理员没配过时才回退 imap.<邮箱域名>。
 
@@ -824,7 +823,6 @@ const imapMailDomain = computed(() => {
   return i >= 0 ? host.slice(i + 1) : host
 })
 
-// [S51] 网关地址可信度三档：管理员已在系统设置保存（最可靠）→ 没保存但客户端连过（证明可用）→ 纯推断
 const imapGwConfigured = computed(() => !!String(settingStore.settings?.imapGatewayDomain || '').trim())
 const imapGwLastUsed = computed(() => {
   // 取所有应用密码里最近的一次成功登录（UTC 裸串，直接字符串比较即可）
@@ -847,8 +845,6 @@ function shortTime(v) {
   if (!v) {
     return ''
   }
-  // [S47] 后端 now() = dayjs().format('YYYY-MM-DD HH:mm:ss')，Worker 运行在 UTC → 裸字符串必须按 UTC 解析再转浏览器本地时区
-  // [S68] 口径收敛到 utils/day.js 的 localDayjs（原先这里自己补 Z + 手动 pad，与别处三套写法不统一）
   const s = String(v)
   const d = localDayjs(s)
   if (!d.isValid()) {
@@ -857,7 +853,6 @@ function shortTime(v) {
   return d.format('MM-DD HH:mm')
 }
 
-// [S37] 行内改名：同一时间只允许一行进入编辑态
 const imapRenamingId = ref(0)
 const imapRenameValue = ref('')
 const imapRenameBusy = ref(false)
@@ -1242,29 +1237,19 @@ function submitPwd() {
     color: var(--regular-text-color);
   }
 
-  // 固定显示 5 行（每行 41px），第 6 条起在列表内滚动，不再撑长整个设置页
   .spam-rule-list {
     width: 100%;
     max-width: 460px;
     display: flex;
     flex-direction: column;
     border-top: 1px solid var(--el-border-color-lighter);
-    max-height: 205px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+  }
 
-    &::-webkit-scrollbar {
-      width: 4px;
-    }
-
-    &::-webkit-scrollbar-thumb {
-      background: var(--el-border-color);
-      border-radius: 2px;
-    }
-
-    &::-webkit-scrollbar-track {
-      background: transparent;
-    }
+  .spam-rule-pagination {
+    width: 100%;
+    max-width: 460px;
+    display: flex;
+    justify-content: flex-end;
   }
 
   .spam-rule-row {
@@ -1308,7 +1293,6 @@ function submitPwd() {
     color: var(--el-text-color-secondary);
   }
 
-  // [S23] 自研：通知设置区块（沿用垃圾邮件规则的排版节奏）
   .notify-desc,
   .notify-hint,
   .notify-empty {
@@ -1384,7 +1368,6 @@ function submitPwd() {
     max-width: 460px;
   }
 
-  // [S35] 列表加载失败的提示行：错误文案 + 重试按钮
   .notify-load-error {
     display: flex;
     align-items: center;
@@ -1400,7 +1383,6 @@ function submitPwd() {
     }
   }
 
-  // [S27] 编辑弹窗：只显示机器人用户名（token 不回显，也不用展示 chat 之外的东西）
   .notify-edit-row {
     display: flex;
     align-items: center;
@@ -1514,7 +1496,6 @@ function submitPwd() {
     gap: 8px;
   }
 
-  // [S32] 自研：Bot 查询命令卡片（与通知区块同一套变量，暗色自动跟随）
   .botcmd-desc,
   .botcmd-empty {
     font-size: 13px;
@@ -2016,7 +1997,6 @@ function submitPwd() {
 }
 </style>
 
-<!-- [S37] 弹窗尺寸限制走非 scoped：el-dialog 的 class 落在组件根节点，
      拿不到 scoped 的 data-v 属性，写进 scoped 块里不会生效 -->
 <style lang="scss">
 .imap-dialog {

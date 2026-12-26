@@ -1,7 +1,8 @@
-// [S66] 联系人业务层：userId 只从登录态传入，任何接口参数都不接受 userId
 import contactDao from '../dao/contact-dao';
 import BizError from '../error/biz-error';
 import { t } from '../i18n/i18n';
+import userService from './user-service';
+import roleService from './role-service';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -17,6 +18,20 @@ const contactService = {
 		}
 	},
 
+	async checkContactLimit(c, userId, incomingCount) {
+		const count = Number(incomingCount) || 0;
+		if (count <= 0) return;
+		const userRow = await userService.selectById(c, userId);
+		if (userRow?.email === c.env.admin) return;
+		const roleRow = await roleService.selectByUserId(c, userId);
+		const limit = Number(roleRow?.contactCount);
+		if (!(limit > 0)) return;
+		const current = await contactDao.count(c, userId);
+		if (current + count > limit) {
+			throw new BizError(t('contactLimit', { limit, current }), 403);
+		}
+	},
+
 	async list(c, params, userId) {
 		const data = await contactDao.list(c, userId, params?.text);
 		return { list: data };
@@ -29,6 +44,7 @@ const contactService = {
 		if (exist) {
 			throw new BizError(t('contactExists'));
 		}
+		await contactService.checkContactLimit(c, userId, 1);
 		const name = String(params?.name || '').trim().slice(0, 50);
 		await contactDao.insert(c, { userId, name, email, source: 0 });
 	},
@@ -56,20 +72,36 @@ const contactService = {
 		await contactDao.remove(c, userId, contactId);
 	},
 
-	// [S66] 从最近联系人批量导入：本地记录只有邮箱没有姓名，所以姓名留空、source=1
 	async batchAdd(c, params, userId) {
-		let emails = Array.isArray(params?.emails) ? params.emails : [];
-		emails = [...new Set(emails.map(contactService.normalizeEmail).filter(item => EMAIL_RE.test(item)))].slice(0, 500);
-		if (!emails.length) {
+		let items = [];
+		if (Array.isArray(params?.items)) {
+			items = params.items.map(item => ({
+				email: contactService.normalizeEmail(item?.email),
+				name: String(item?.name || '').trim().slice(0, 50),
+				source: 1
+			})).filter(item => EMAIL_RE.test(item.email));
+		} else {
+			const emails = Array.isArray(params?.emails) ? params.emails : [];
+			items = [...new Set(emails.map(contactService.normalizeEmail).filter(item => EMAIL_RE.test(item)))]
+				.map(email => ({ email, name: '', source: 1 }));
+		}
+		const map = new Map();
+		for (const item of items) {
+			const prev = map.get(item.email);
+			if (!prev || (!prev.name && item.name)) map.set(item.email, item);
+		}
+		const unique = [...map.values()].slice(0, 500);
+		if (!unique.length) {
 			return { added: 0, skipped: 0 };
 		}
-		const existRows = await contactDao.findByEmails(c, userId, emails);
+		const existRows = await contactDao.findByEmails(c, userId, unique.map(item => item.email));
 		const exist = new Set(existRows.map(row => row.email));
-		const values = emails.filter(email => !exist.has(email)).map(email => ({
-			userId, name: '', email, source: 1
+		const values = unique.filter(item => !exist.has(item.email)).map(item => ({
+			userId, name: item.name, email: item.email, source: item.source
 		}));
+		await contactService.checkContactLimit(c, userId, values.length);
 		await contactDao.batchInsert(c, values);
-		return { added: values.length, skipped: emails.length - values.length };
+		return { added: values.length, skipped: unique.length - values.length };
 	}
 };
 

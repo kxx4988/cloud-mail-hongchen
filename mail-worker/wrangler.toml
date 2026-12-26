@@ -53,6 +53,7 @@ new_sqlite_classes = ["MailHub"]
 # 换为 phonellm-mini-alpha-2：实测假阳性 0/8、正确抽出 4/4，单次约 1.09 neurons（原 2.12）
 # 注意：gemma-4 / granite / gpt-oss / sea-lion 均实测会把订单号·发票号误判为验证码，勿换
 ai_model = "@cf/daily-co/phonellm-mini-alpha-2"
+ai_compose_default_model = "@cf/qwen/qwen3.8-27b"
 #analysis_cache = false			# Enable analytics cache
 #orm_log = false			# SQL logging
 #domain = []				# Mail domains; multiple allowed, e.g. ["example1.com","example2.com"]

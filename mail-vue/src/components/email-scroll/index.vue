@@ -11,7 +11,6 @@
       <div class="header-left" :style="'padding-left:' + actionLeft">
 
         <slot name="first"></slot>
-        <!-- [S40] 工具栏文案统一走 i18n：官方有几处写死中文，英文界面下会显示中文 -->
         <div class="icon-btn" @click="refresh"><Icon class="icon reload" icon="ion:reload" width="18" height="18"/><span class="icon-label">{{ t('refresh') }}</span></div>
         <div v-perm="deletePermKey" class="icon-btn" @click="handleDelete"><Icon class="icon delete" icon="uiw:delete" width="16" height="16"/><span class="icon-label">{{ t('delete') }}</span></div>
         <div v-if="props.emailRestore" class="icon-btn" @click="handleRestore"><Icon class="icon" icon="fluent:arrow-undo-20-regular" width="18" height="18"/><span class="icon-label">{{ t('restore') }}</span></div>
@@ -21,6 +20,7 @@
         <div v-perm="'email:delete'" v-if="showUnread" class="icon-btn" @click="handleRead"><Icon class="icon delete" :icon="selectedAllRead ? 'fluent:mail-unread-20-regular' : 'fluent:mail-read-20-regular'" width="21" height="21"/><span class="icon-label">{{ selectedAllRead ? t('markUnread') : t('markRead') }}</span></div>
         <div v-if="props.emailTop" class="icon-btn" @click="handleToolbarTop"><Icon class="icon" :icon="firstSelectedTop ? 'fluent:pin-off-20-regular' : 'fluent:pin-20-regular'" width="18" height="18"/><span class="icon-label">{{ firstSelectedTop ? t('cancelTop') : t('top') }}</span></div>
         <div v-if="props.starAdd && props.starCancel" class="icon-btn" @click="handleToolbarStar"><Icon class="icon" :icon="selectedAllStar ? 'fluent-color:star-16' : 'solar:star-line-duotone'" width="18" height="18"/><span class="icon-label">{{ selectedAllStar ? t('cancelStar') : t('star') }}</span></div>
+        <div v-if="aiComposeEnabled" v-perm="'email:send'" class="ai-reply-btn" @click="handleToolbarAiReply"><Icon icon="hugeicons:ai-sparkles" width="17" height="17"/><span class="icon-label">{{ t('aiComposeReply') }}</span></div>
         <div v-perm="'email:send'" class="icon-btn" @click="handleToolbarReply"><Icon class="icon" icon="la:reply" width="18" height="18"/><span class="icon-label">{{ t('reply') }}</span></div>
         <div v-perm="'email:send'" class="icon-btn" @click="handleToolbarForward"><Icon class="icon" icon="iconoir:arrow-up-right" width="18" height="18"/><span class="icon-label">{{ t('forward') }}</span></div>
       </div>
@@ -88,7 +88,6 @@
                         <Icon v-if="item.isStar" icon="fluent-color:star-16" width="18" height="18"/>
                       </span>
                     </span>
-                    <!-- [S67] 跨账号搜索：来源胶囊另起一行，跟在姓名正下方 -->
                     <span v-if="props.showAccountTag" class="account-tag" :title="accountTagText(item)">{{ t('accountSourceLabel') }}{{ accountTagText(item) }}</span>
                   </span>
                   <span class="phone-time">{{ item.formatCreateTime }}</span>
@@ -300,6 +299,7 @@ import { UseVirtualList } from '@vueuse/components'
 import { useScroll } from '@vueuse/core'
 import {hasPerm} from "@/perm/perm.js";
 import {askBlockSender, askUnblockRules} from "@/utils/spam-block.js";
+import {aiComposeEnabled} from "@/request/ai-compose.js";
 import {buildRestoreMessage} from "@/utils/restore-msg.js";
 
 const props = defineProps({
@@ -359,7 +359,6 @@ const props = defineProps({
     type: String,
     default: ''
   },
-  // [S67] 跨账号搜索时显示来源账号标签
   showAccountTag: {
     type: Boolean,
     default: false
@@ -399,7 +398,6 @@ let reqLock = false
 let isMobile = ref(innerWidth < 1367)
 let skeletonRows = 0
 
-// [S67] 来源账号：收到的看收件地址、发出的看发件地址
 function accountTagText(item) {
   if (!item) return ''
   return item.type === 1 ? (item.sendEmail || '') : (item.toEmail || '')
@@ -768,6 +766,23 @@ function handleToolbarReply() {
   }
   const email = emailList.find(e => e.emailId === ids[0]);
   if (email) openReply(email);
+}
+
+function handleToolbarAiReply() {
+  const ids = getSelectedMailsIds();
+  if (ids.length !== 1) {
+    ElMessage({ message: t('selectOneMailFirst'), type: 'warning', plain: true });
+    return;
+  }
+  const email = emailList.find(e => e.emailId === ids[0]);
+  if (!email) return;
+  const fullEmail = emailStore.detailMap[email.emailId] || email;
+  uiStore.writerRef.openReply(fullEmail);
+  uiStore.writerRef.openAiCompose('Reply', {
+    subject: fullEmail.subject,
+    from: fullEmail.sendEmail,
+    body: fullEmail.text || fullEmail.content
+  });
 }
 
 function handleToolbarForward() {
@@ -1879,6 +1894,20 @@ function renderHighlight(value) {
 
     :deep(.icon-btn:hover) {
       color: var(--el-color-primary);
+    }
+
+    :deep(.ai-reply-btn) {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex: 0 0 auto;
+      padding: 2px 8px;
+      border: 1px solid var(--el-color-primary);
+      border-radius: 4px;
+      color: var(--el-color-primary);
+      background: transparent;
     }
 
     :deep(.icon) {

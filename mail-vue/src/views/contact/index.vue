@@ -1,13 +1,12 @@
 <template>
-  <!-- [S66] 联系人页：搜索 + 添加 + 导入 + 列表（宽屏表格 / 窄屏卡片） -->
   <div class="contact-page">
     <div class="contact-toolbar">
-      <!-- [S66] 操作按钮放在搜索框前面；选中行后出现批量删除 -->
       <div class="contact-actions">
         <el-button v-if="selectedIds.length" type="danger" @click="batchRemove">
           {{ t('contactBatchDelete') }} ({{ selectedIds.length }})
         </el-button>
         <el-button @click="importRecent">{{ t('contactImportRecent') }}</el-button>
+        <el-button @click="openCsvImport">{{ t('contactCsvImport') }}</el-button>
         <el-button type="primary" @click="openAdd">{{ t('contactAdd') }}</el-button>
       </div>
       <el-input v-model="keyword" clearable class="contact-search" :placeholder="t('contactSearchPlaceholder')">
@@ -18,7 +17,6 @@
     </div>
 
     <div class="contact-body">
-      <!-- [S67] 首次无缓存时显示骨架，不再先闪「暂无联系人」 -->
       <div class="contact-skeleton" v-if="loading && !rows.length">
         <div class="sk-row" v-for="n in 6" :key="n">
           <div class="sk-bar sk-check"></div>
@@ -122,11 +120,24 @@
         <el-button type="primary" :loading="saving" @click="save">{{ t('save') }}</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="csvDialogShow" :title="t('contactCsvTitle')" width="480px" class="contact-dialog" :close-on-click-modal="false">
+      <input ref="csvFileInput" type="file" accept=".csv,text/csv" style="display:none" @change="onCsvFileChange"/>
+      <div class="csv-hint">{{ t('contactCsvHint') }}</div>
+      <div class="csv-summary" :class="{ 'csv-over': csvOverLimit }">{{ csvSummaryText }}</div>
+      <div v-if="csvOverLimit" class="csv-error">{{ csvOverText }}</div>
+      <template #footer>
+        <el-button @click="csvDialogShow = false">{{ t('cancel') }}</el-button>
+        <el-button @click="pickCsvFile">{{ t('contactCsvSelect') }}</el-button>
+        <el-button type="primary" :loading="csvSaving" :disabled="csvOverLimit || !csvNewItems.length" @click="confirmCsvImport">
+          {{ t('confirm') }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-// [S66] 联系人列表：数据落 D1，按登录用户隔离；搜索纯前端即时过滤
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -135,7 +146,7 @@ import router from '@/router/index.js'
 import { useEmailStore } from '@/store/email.js'
 import { useWriterStore } from '@/store/writer.js'
 import { useContactStore } from '@/store/contact.js'
-// [S68] 时间显示统一走 utils/day.js 的 localDayjs（UTC 裸串 → 浏览器时区）
+import { useUserStore } from '@/store/user.js'
 import { localDayjs } from '@/utils/day.js'
 import {
   contactAdd, contactBatchAdd, contactDelete, contactList, contactUpdate
@@ -146,16 +157,44 @@ const { t } = useI18n()
 const contactStore = useContactStore()
 const emailStore = useEmailStore()
 const writerStore = useWriterStore()
+const userStore = useUserStore()
 
 const keyword = ref('')
 const rows = ref([])
 const selectedIds = ref([])
-// [S67] 无缓存时显示骨架
 const loading = ref(true)
 const dialogVisible = ref(false)
 const editing = ref(null)
 const saving = ref(false)
 const form = reactive({ name: '', email: '' })
+
+const csvDialogShow = ref(false)
+const csvFileInput = ref(null)
+const csvItems = ref([])
+const csvSaving = ref(false)
+
+const contactLimit = computed(() => {
+  const keys = userStore.user?.permKeys || []
+  if (keys.includes('*')) return 0
+  return Number(userStore.user?.role?.contactCount ?? 0)
+})
+const csvDisplayLimit = computed(() => Math.min(contactLimit.value || 500, 500))
+const csvNewItems = computed(() => {
+  const exist = new Set(rows.value.map(item => item.email))
+  return csvItems.value.filter(item => !exist.has(item.email))
+})
+const csvOverLimit = computed(() =>
+  contactLimit.value > 0 && rows.value.length + csvNewItems.value.length > contactLimit.value)
+const csvSummaryText = computed(() => t('contactCsvSummary', {
+  n: csvItems.value.length,
+  added: csvNewItems.value.length,
+  current: rows.value.length,
+  limit: csvDisplayLimit.value
+}))
+const csvOverText = computed(() => t('contactLimitReached', {
+  current: rows.value.length,
+  limit: contactLimit.value
+}))
 
 const filtered = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
@@ -166,7 +205,6 @@ const filtered = computed(() => {
 
 function formatTime(value) {
   if (!value) return ''
-  // [S68] 库里是 UTC 裸串，必须按 UTC 解析再转浏览器时区；原先 new Date(裸串) 会被当本地时间，少 8 小时
   const d = localDayjs(value)
   if (!d.isValid()) return String(value).slice(0, 16)
   return d.format('YYYY-MM-DD HH:mm')
@@ -175,7 +213,6 @@ function formatTime(value) {
 async function load() {
   const token = localStorage.getItem('token') || ''
   const hasCache = contactStore.loaded && contactStore.ownerToken === token
-  // [S67] 有缓存先立刻渲染，再后台静默拉最新；无缓存才显示骨架
   if (hasCache) {
     rows.value = contactStore.list.slice()
     loading.value = false
@@ -192,7 +229,6 @@ async function load() {
   }
 }
 
-// [S66] 批量选择：宽屏 el-table 与窄屏卡片共用同一份 selectedIds
 function onSelectionChange(list) {
   selectedIds.value = list.map(item => item.contactId)
 }
@@ -264,8 +300,6 @@ async function remove(row) {
 }
 
 function viewThread(row) {
-  // [S66] 双向匹配：发件人或收件人是该地址都算往来（senderAddress 只搜发件人会漏）
-  // [S67] 往来固定搜全部账号、且不限收发（收件 + 已发送一起列）
   emailStore.threadMode = true
   emailStore.setSearchParams({ text: row.email, type: 'contactAddress', startDate: '', endDate: '', currentAccountOnly: false })
   router.push({ name: 'email' })
@@ -280,9 +314,14 @@ function onCommand(cmd, row) {
 async function importRecent() {
   const list = writerStore.sendRecipientRecord || []
   if (!list.length) {
-    // [S73] 这里判断的只是「最近联系人记录为空」，与页面是否有联系人无关，
     // 原来复用 contactEmpty（暂无联系人）会被误解为页面没数据，改用独立文案
     ElMessage({ message: t('contactImportNone'), type: 'info', plain: true })
+    return
+  }
+  const exist = new Set(rows.value.map(item => item.email))
+  const newCount = [...new Set(list)].filter(email => !exist.has(email)).length
+  if (contactLimit.value > 0 && rows.value.length + newCount > contactLimit.value) {
+    ElMessage({ message: csvOverText.value, type: 'warning', plain: true })
     return
   }
   const data = await contactBatchAdd(list)
@@ -293,7 +332,90 @@ async function importRecent() {
   })
 }
 
-onMounted(load)
+function parseCsv(text) {
+  const src = String(text || '').replace(/^\uFEFF/, '')
+  const lines = []
+  let row = [], cell = '', inQuote = false
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]
+    if (ch === '"') {
+      if (inQuote && src[i + 1] === '"') { cell += '"'; i++ }
+      else inQuote = !inQuote
+    } else if (ch === ',' && !inQuote) {
+      row.push(cell); cell = ''
+    } else if ((ch === '\n' || ch === '\r') && !inQuote) {
+      if (ch === '\r' && src[i + 1] === '\n') i++
+      row.push(cell); lines.push(row); row = []; cell = ''
+    } else {
+      cell += ch
+    }
+  }
+  if (cell !== '' || row.length) { row.push(cell); lines.push(row) }
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  const first = lines[0] || []
+  const emailIdx = first.findIndex(col => /email|邮箱/i.test(col))
+  const nameIdx = first.findIndex(col => /name|姓名/i.test(col))
+  const hasHeader = emailIdx > -1
+  const map = new Map()
+  for (const cols of (hasHeader ? lines.slice(1) : lines)) {
+    let email = '', name = ''
+    if (hasHeader) {
+      email = String(cols[emailIdx] || '').trim().toLowerCase()
+      name = nameIdx > -1 ? String(cols[nameIdx] || '').trim().slice(0, 50) : ''
+    } else {
+      const cells = cols.map(col => String(col || '').trim()).filter(Boolean)
+      const idx = cells.findIndex(col => EMAIL_RE.test(col.toLowerCase()))
+      if (idx > -1) {
+        email = cells[idx].toLowerCase()
+        name = cells.filter((_, i) => i !== idx).join(' ').slice(0, 50)
+      }
+    }
+    if (!EMAIL_RE.test(email)) continue
+    if (!map.has(email) || (!map.get(email).name && name)) map.set(email, { email, name })
+  }
+  return [...map.values()].slice(0, 500)
+}
+
+function openCsvImport() {
+  csvItems.value = []
+  csvDialogShow.value = true
+}
+
+function pickCsvFile() {
+  csvFileInput.value?.click()
+}
+
+async function onCsvFileChange(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  csvItems.value = parseCsv(await file.text())
+  if (!csvItems.value.length) {
+    ElMessage({ message: t('contactCsvEmpty'), type: 'warning', plain: true })
+  }
+}
+
+async function confirmCsvImport() {
+  if (csvOverLimit.value || !csvNewItems.value.length) return
+  csvSaving.value = true
+  try {
+    const data = await contactBatchAdd({ items: csvNewItems.value })
+    csvDialogShow.value = false
+    csvItems.value = []
+    await load()
+    ElMessage({
+      message: t('contactImported', { added: data?.added || 0, skipped: data?.skipped || 0 }),
+      type: 'success', plain: true
+    })
+  } finally {
+    csvSaving.value = false
+  }
+}
+
+onMounted(() => {
+  userStore.refreshUserInfo()
+  load()
+})
 </script>
 
 <style scoped>
@@ -418,6 +540,30 @@ onMounted(load)
 
 :deep(.el-dialog) {
   border-radius: 10px;
+}
+
+.csv-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 10px;
+}
+
+.csv-summary {
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  &.csv-over {
+    color: var(--el-color-danger);
+    background: var(--el-color-danger-light-9);
+  }
+}
+
+.csv-error {
+  font-size: 12px;
+  color: var(--el-color-danger);
+  margin-top: 8px;
 }
 
 @media (max-width: 767px) {

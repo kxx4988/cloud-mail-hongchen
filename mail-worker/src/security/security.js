@@ -50,7 +50,11 @@ const requirePerms = [
 	'/setting/setBlacklist',
 	'/provider/usage',
 	'/provider/webhookSecret',
+	// 上面的 /setting/set 等具体路径都命中不到 /setting/imapHb，漏了这行 = 任何登录用户可读走密钥）
 	'/setting/imapHb',
+	'/ai-compose/config',
+	'/ai-compose/signature',
+	'/ai-compose/generate',
 	'/user/delete',
 	'/user/setPwd',
 	'/user/setStatus',
@@ -65,7 +69,12 @@ const requirePerms = [
 	'/regKey/list',
 	'/regKey/delete',
 	'/regKey/clearNotUse',
-	'/regKey/history'
+	'/regKey/history',
+	'/contact/add',
+	'/contact/batchAdd',
+	'/contact/list',
+	'/contact/update',
+	'/contact/delete'
 ];
 
 const premKey = {
@@ -94,6 +103,8 @@ const premKey = {
 	'reg-key:add': ['/regKey/add'],
 	'reg-key:query': ['/regKey/list','/regKey/history'],
 	'reg-key:delete': ['/regKey/delete','/regKey/clearNotUse'],
+	'contact:add': ['/contact/add', '/contact/batchAdd', '/contact/list', '/contact/update', '/contact/delete'],
+	'ai:compose': ['/ai-compose/config', '/ai-compose/signature', '/ai-compose/generate'],
 };
 
 app.use('*', async (c, next) => {

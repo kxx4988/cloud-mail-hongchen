@@ -46,13 +46,6 @@ export const setting = sqliteTable('setting', {
 	s3SecretKey: text('s3_secret_key').default('').notNull(),
 	forcePathStyle: integer('force_path_style').default(1).notNull(),
 	customDomain: text('custom_domain').default('').notNull(),
-	imapGatewayDomain: text('imap_gateway_domain').default('').notNull(),
-	imapHbKey: text('imap_hb_key').default('').notNull(),
-	imapHbTime: text('imap_hb_time').default('').notNull(),
-	imapHbFirstTime: text('imap_hb_first_time').default('').notNull(),
-	imapHbVersion: text('imap_hb_version').default('').notNull(),
-	imapHbCertDays: integer('imap_hb_cert_days').default(-1).notNull(),
-	imapHbDomain: text('imap_hb_domain').default('').notNull(),
 	tgMsgFrom: text('tg_msg_from').default('only-name').notNull(),
 	tgMsgTo: text('tg_msg_to').default('show').notNull(),
 	tgMsgText: text('tg_msg_text').default('hide').notNull(),
@@ -87,15 +80,16 @@ export const setting = sqliteTable('setting', {
 	autoCleanDeletedOnly: integer('auto_clean_deleted').default(0).notNull(),
 	// 自研定制：垃圾邮件自动清理天数（0=关闭，默认关闭），与 auto_clean_days 完全独立
 	spamCleanDays: integer('spam_clean_days').default(0).notNull(),
+	// 0=只发管理员本人名下账号的邮件。字段缺失时按「开」处理（KV 旧缓存里没有该字段）
 	tgBroadcast: integer('tg_broadcast').default(1).notNull(),
+	// 与 S23 的 tg_broadcast 相互独立：全站推送关掉后，这个开关仍可单独放开无人收件推送。
 	tgNooneNotify: integer('tg_noone_notify').default(1).notNull(),
+	// 一封邮件 = 每条绑定一次 Telegram 请求，绑太多会撞 Worker 单次调用的子请求上限并拖慢入站收信。
 	notifyBindLimit: integer('notify_bind_limit').default(0).notNull(),
 	aggregationEnabled: integer('aggregation_enabled').default(0).notNull(),
 	providers: text('providers').default('{}').notNull(),
 	cleanSentOnly: integer('clean_sent_only').default(0).notNull(),
 	cleanInboxOnly: integer('clean_inbox_only').default(0).notNull(),
-	cleanNooneOnly: integer('clean_noone_only').default(0).notNull(),
-	imapFailLimit: integer('imap_fail_limit').default(30).notNull(),
-	imapFailWindow: integer('imap_fail_window').default(900).notNull()
+	cleanNooneOnly: integer('clean_noone_only').default(0).notNull()
 });
 export default setting

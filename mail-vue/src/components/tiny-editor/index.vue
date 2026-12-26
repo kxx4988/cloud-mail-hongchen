@@ -15,7 +15,9 @@ import {useSettingStore} from '@/store/setting.js'
 defineExpose({
   clearEditor,
   focus,
-  getContent
+  getContent,
+  setContent,
+  getText
 })
 
 const props = defineProps({
@@ -165,6 +167,16 @@ function focus() {
 
 function getContent() {
   return editor.value.getContent()
+}
+
+function setContent(content) {
+  if (editor.value) {
+    editor.value.setContent(content || '')
+  }
+}
+
+function getText() {
+  return editor.value ? editor.value.getContent({format: 'text'}) : ''
 }
 
 

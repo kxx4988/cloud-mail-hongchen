@@ -1,4 +1,3 @@
-// [S66] 联系人数据层：每个查询都强制带 userId，绝不接受前端传来的 userId
 import orm from '../entity/orm';
 import { contact } from '../entity/contact';
 import { and, desc, eq, inArray, like, or } from 'drizzle-orm';
@@ -15,6 +14,11 @@ const contactDao = {
 			.where(and(...cond))
 			.orderBy(desc(contact.createTime), desc(contact.contactId))
 			.all();
+	},
+
+	async count(c, userId) {
+		const row = await c.env.db.prepare(`SELECT COUNT(*) AS total FROM contact WHERE user_id = ?`).bind(userId).first();
+		return Number(row?.total || 0);
 	},
 
 	async findByEmails(c, userId, emails) {

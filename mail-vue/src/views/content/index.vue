@@ -12,6 +12,7 @@
         <Icon class="icon" v-else icon="solar:star-line-duotone" width="18" height="18"/>
         <span class="icon-label">{{ email.isStar ? t('cancelStar') : t('star') }}</span>
       </div>
+      <div class="ai-reply-btn" v-if="aiComposeEnabled && emailStore.contentData.showReply" v-perm="'email:send'" @click="openAiReply"><Icon icon="hugeicons:ai-sparkles" width="18" height="18"/><span class="icon-label">{{ t('aiComposeReply') }}</span></div>
       <div class="icon-btn" v-if="emailStore.contentData.showReply" v-perm="'email:send'" @click="openReply"><Icon class="icon" icon="la:reply" width="21" height="21"/><span class="icon-label">{{ t('reply') }}</span></div>
       <div class="icon-btn" v-if="emailStore.contentData.showReply" v-perm="'email:send'" @click="openForward"><Icon class="icon" icon="iconoir:arrow-up-right" width="20" height="20"/><span class="icon-label">{{ t('forward') }}</span></div>
     </div>
@@ -37,7 +38,6 @@
                       </span>
                     </el-tooltip>
                   </span>
-                  <!-- [S66] 收到的邮件：在发件人地址行尾加入联系人；草稿不显示 -->
                   <add-contact v-if="email.type !== 1 && email.status !== 6"
                                :emails="[{ email: email.sendEmail || email.senderEmail, name: email.name }]"/>
                 </div>
@@ -52,8 +52,24 @@
             <el-alert v-if="email.status === 4" :closable="false" :title="$t('complained')" class="email-msg" type="warning" show-icon />
             <el-alert v-if="email.status === 5" :closable="false" :title="$t('delayed')" class="email-msg" type="warning" show-icon />
           </div>
+          <div class="ai-translate-bar" v-if="showTranslateBar && aiComposeEnabled">
+            <Icon icon="mdi:translate" width="16" height="16"/>
+            <span>{{ hasTranslation ? translateDoneText : translateCanText }}</span>
+            <span class="ai-translate-action" v-if="!hasTranslation" @click="doTranslateEmail">{{ translating ? t('aiTranslateLoading') : t('aiTranslateFull') }}</span>
+            <span class="ai-translate-action" v-else @click="showOriginal">{{ t('aiTranslateShowOriginal') }}</span>
+            <span class="ai-translate-target">
+              <span>{{ t('aiTranslateTarget') }}</span>
+              <el-select v-model="translateTarget" size="small" class="ai-translate-select" @change="onTranslateTargetChange">
+                <el-option label="中文" value="zh"/>
+                <el-option label="English" value="en"/>
+              </el-select>
+            </span>
+            <span class="ai-translate-close" :title="t('aiTranslateClose')" @click="closeTranslateBar">×</span>
+          </div>
           <el-scrollbar class="htm-scrollbar" :class="!email.attList?.length ? 'bottom-distance' : ''">
-            <ShadowHtml class="shadow-html" :html="formatImage(email.content)" v-if="email.content" />
+            <ShadowHtml class="shadow-html" :html="formatImage(translatedHtml)" v-if="translatedHtml !== null" />
+            <div v-else-if="translatedBody !== null" class="email-text translated-body"><template v-for="(part, idx) in translatedParts" :key="idx"><a v-if="part.link" :href="part.text" target="_blank" rel="noopener noreferrer">{{ part.text }}</a><template v-else>{{ part.text }}</template></template></div>
+            <ShadowHtml class="shadow-html" :html="formatImage(email.content)" v-else-if="email.content" />
             <pre v-else class="email-text" >{{email.text}}</pre>
           </el-scrollbar>
           <div class="att" v-if="email.attList?.length > 0">
@@ -113,8 +129,9 @@ import {useUiStore} from "@/store/ui.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 import {buildRestoreMessage} from "@/utils/restore-msg.js";
-import addContact from "@/components/add-contact/index.vue"; // [S66] 地址行尾加入联系人
-const { t } = useI18n()
+import addContact from "@/components/add-contact/index.vue";
+import {aiComposeGenerate, aiComposeEnabled} from "@/request/ai-compose.js";
+const { t, locale } = useI18n()
 
 const uiStore = useUiStore();
 const settingStore = useSettingStore();
@@ -294,8 +311,205 @@ function openReply() {
   uiStore.writerRef.openReply(email.value)
 }
 
+function openAiReply() {
+  uiStore.writerRef.openReply(email.value)
+  uiStore.writerRef.openAiCompose('Reply', {
+    subject: email.value.subject,
+    from: email.value.sendEmail,
+    body: email.value.text || email.value.content
+  })
+}
+
 function openForward() {
   uiStore.writerRef.openForward(email.value)
+}
+
+const translatedBody = ref(null)
+const translatedHtml = ref(null)
+const translating = ref(false)
+const translateDismissed = ref(false)
+const translateTarget = ref(locale.value === 'en' ? 'en' : 'zh')
+const URL_RE = /https?:\/\/[^\s<>"'\u3000-\u303F\uFF00-\uFFEF]+/g
+
+function plainBodyOf(emailData) {
+  const raw = String(emailData?.text || '').trim()
+  if (raw) return raw
+  const html = String(emailData?.content || '')
+  return html.replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+function detectEmailLang(raw) {
+  const s = String(raw || '').slice(0, 4000)
+  const cjk = (s.match(/[\u3400-\u9FFF]/g) || []).length
+  const latin = (s.match(/[A-Za-z]/g) || []).length
+  const kana = (s.match(/[\u3040-\u30FF]/g) || []).length
+  const hangul = (s.match(/[\uAC00-\uD7AF]/g) || []).length
+  const cyrillic = (s.match(/[\u0400-\u04FF]/g) || []).length
+  const other = kana + hangul + cyrillic
+  if (cjk >= 8 && cjk >= latin * 0.15) return 'zh'
+  if (latin >= 30 && cjk < 8 && other === 0) return 'en'
+  if (other >= 10 || latin >= 30 || cjk >= 8) return 'other'
+  return 'unknown'
+}
+
+function collectUrls(text) {
+  const out = []
+  for (const m of String(text || '').matchAll(URL_RE)) {
+    const url = m[0].replace(/[.,;:!?]+$/, '')
+    if (url && !out.includes(url)) out.push(url)
+  }
+  return out.slice(0, 10)
+}
+
+function splitLinks(text) {
+  const src = String(text || '')
+  const parts = []
+  let last = 0
+  for (const m of src.matchAll(URL_RE)) {
+    let url = m[0]
+    let tail = ''
+    while (/[.,;:!?]$/.test(url)) {
+      tail = url.slice(-1) + tail
+      url = url.slice(0, -1)
+    }
+    if (m.index > last) parts.push({text: src.slice(last, m.index), link: false})
+    parts.push({text: url, link: true})
+    if (tail) parts.push({text: tail, link: false})
+    last = m.index + m[0].length
+  }
+  if (last < src.length) parts.push({text: src.slice(last), link: false})
+  return parts
+}
+
+const hasTranslation = computed(() => translatedHtml.value !== null || translatedBody.value !== null)
+const translatedParts = computed(() => splitLinks(translatedBody.value || ''))
+const showTranslateBar = computed(() => !translateDismissed.value && !!plainBodyOf(email.value))
+function defaultTranslateLang() {
+  const lang = detectEmailLang(plainBodyOf(email.value))
+  if (lang === 'zh') return 'en'
+  if (lang === 'en') return 'zh'
+  return locale.value === 'en' ? 'en' : 'zh'
+}
+function translateLangLabel(lang) {
+  return t(lang === 'en' ? 'aiTranslateLangEn' : 'aiTranslateLangZh')
+}
+const translateCanText = computed(() => t('aiTranslateCanTo', {lang: translateLangLabel(translateTarget.value)}))
+const translateDoneText = computed(() => t('aiTranslateDoneTo', {lang: translateLangLabel(translateTarget.value)}))
+
+function resetTranslateState() {
+  translateTarget.value = defaultTranslateLang()
+  translatedBody.value = null
+  translatedHtml.value = null
+  translateDismissed.value = false
+  translating.value = false
+}
+
+watch(
+  () => [email.value?.emailId, email.value?.content, email.value?.text, locale.value],
+  () => resetTranslateState(),
+  {flush: 'post', immediate: true}
+)
+
+function onTranslateTargetChange() {
+  translatedBody.value = null
+  translatedHtml.value = null
+  translateDismissed.value = false
+}
+
+function showOriginal() {
+  translatedBody.value = null
+  translatedHtml.value = null
+}
+
+const SEGMENT_LIMIT = 12000
+const PURE_URL_TEXT = /^\s*https?:\/\/\S+\s*$/
+
+function buildSegmentPayload(rawHtml) {
+  if (!rawHtml || typeof DOMParser === 'undefined') return null
+  const doc = new DOMParser().parseFromString(String(rawHtml), 'text/html')
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+  const nodes = []
+  let node
+  while ((node = walker.nextNode())) {
+    const parent = node.parentElement
+    if (!parent || parent.closest('script,style,noscript,template,svg,math,iframe')) continue
+    const text = node.nodeValue || ''
+    if (!text.trim() || PURE_URL_TEXT.test(text)) continue
+    nodes.push({node, text})
+  }
+  if (!nodes.length || nodes.length > 80) return null
+  const lines = nodes.map((item, i) => `[[T${i + 1}]] ${item.text.replace(/\s+/g, ' ').trim()}`)
+  if (lines.join('\n').length > SEGMENT_LIMIT) return null
+  return {doc, nodes, lines}
+}
+
+function applySegmentTranslations(payload, output) {
+  const result = new Map()
+  for (const line of String(output || '').split(/\r?\n/)) {
+    const m = line.match(/\[\[T(\d+)\]\]\s*(.*)$/)
+    if (!m) continue
+    const idx = Number(m[1])
+    if (idx < 1 || idx > payload.nodes.length) continue
+    const val = m[2].replace(/\[\[\/T\d+\]\]\s*$/, '').trim()
+    if (val) result.set(idx, val)
+  }
+  if (!result.size) return null
+  for (const [idx, val] of result) {
+    const item = payload.nodes[idx - 1]
+    const lead = (item.text.match(/^\s*/) || [''])[0]
+    const tail = (item.text.match(/\s*$/) || [''])[0]
+    item.node.nodeValue = lead + val + tail
+  }
+  return payload.doc.body.innerHTML
+}
+
+async function doTranslateEmail() {
+  if (translating.value) return
+  const plain = plainBodyOf(email.value)
+  if (!plain) return
+  const targetLang = translateTarget.value
+  translating.value = true
+  try {
+    const payload = email.value?.content ? buildSegmentPayload(email.value.content) : null
+    if (payload) {
+      const data = await aiComposeGenerate({mode: 'translate_segments', targetLang, body: payload.lines.join('\n')})
+      const html = applySegmentTranslations(payload, data?.content)
+      if (html) {
+        translatedHtml.value = html
+        translatedBody.value = null
+        return
+      }
+    }
+    const data = await aiComposeGenerate({mode: 'translate', targetLang, body: plain})
+    let out = String(data?.content || '').trim()
+    if (!out) throw new Error('empty translation')
+    const missing = collectUrls(plain).filter(u => !out.includes(u))
+    if (missing.length) {
+      out += `\n\n${targetLang === 'en' ? 'Links from original:' : '原文链接：'}\n${missing.join('\n')}`
+    }
+    translatedBody.value = out
+    translatedHtml.value = null
+  } catch (e) {
+    ElMessage.error(t('aiTranslateFailed'))
+  } finally {
+    translating.value = false
+  }
+}
+
+function closeTranslateBar() {
+  translateDismissed.value = true
+  translatedBody.value = null
+  translatedHtml.value = null
 }
 
 function toMessage(message) {
@@ -326,7 +540,6 @@ function formateReceive(recipient) {
   return recipient.map(item => item.address).join(', ')
 }
 
-// [S66] 收件人原始 JSON -> 加入联系人组件所需结构
 function parseRecipients(value) {
   if (!value) return []
   try {
@@ -486,6 +699,18 @@ const handleNotSpam = () => {
     &:hover {
       color: var(--el-color-primary);
     }
+  }
+  .ai-reply-btn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    padding: 2px 8px;
+    border: 1px solid var(--el-color-primary);
+    border-radius: 4px;
+    color: var(--el-color-primary);
+    background: transparent;
   }
   .star {
     display: flex;
@@ -726,6 +951,57 @@ const handleNotSpam = () => {
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;
+}
+
+.ai-translate-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+  white-space: nowrap;
+  flex-wrap: wrap;
+  .el-icon, > svg {
+    color: var(--el-color-primary);
+    flex-shrink: 0;
+  }
+  .ai-translate-action {
+    color: var(--el-color-primary);
+    cursor: pointer;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+  .ai-translate-target {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    .ai-translate-select {
+      width: 104px;
+    }
+  }
+  .ai-translate-close {
+    cursor: pointer;
+    color: var(--el-text-color-placeholder);
+    font-size: 16px;
+    line-height: 1;
+    &:hover {
+      color: var(--el-text-color-regular);
+    }
+  }
+}
+
+.translated-body a {
+  color: var(--el-color-primary);
+  text-decoration: underline;
+  word-break: break-all;
 }
 
 .bottom-distance {

@@ -64,9 +64,9 @@ const zh = {
 	noOsUpBack: '对象存储未配置不能上传背景',
 	noOsDomainUpBack: '对象存储域名未配置不能上传背景',
 	starNotExistEmail: '星标的邮件不存在',
-	// [S66] 联系人
 	contactExists: '该邮箱已在联系人中',
 	contactInvalidEmail: '邮箱格式不正确',
+	contactLimit: '联系人数量已达上限（上限 {{limit}} 个），请先删除后再添加',
 	emptyBotToken: '需要进行人机验证',
 	botVerifyFail: '人机验证失败,请重试',
 	authExpired: '身份认证失效,请重新登录',
@@ -81,13 +81,19 @@ const zh = {
 	notAdmin: '输入的邮箱不是管理员邮箱',
 	emailExistDatabase: '有邮箱已存在数据库中',
 	notConfigOss: '对象存储未配置',
-	// [S37] 第三方客户端（IMAP）应用密码
 	imapPwLimit: '该邮箱的应用密码已达上限，请先删除不用的',
 	imapPwNotExist: '应用密码不存在或已删除',
 	imapPwNoAccount: '邮箱账号不存在',
 	imapPwNameRequired: '名称不能为空',
 	imapAuthFail: '用户名或应用密码错误',
 	imapAuthRateLimit: '尝试次数过多，请稍后再试',
+	aiComposeDisabled: 'AI 写信功能已关闭',
+	aiComposeRateLimit: '今日 AI 写作次数已达上限（{{n}} 次），请明天再试',
+	aiComposeInvalidMode: '不支持的 AI 写作模式',
+	aiComposeFailed: 'AI 服务调用失败，请稍后重试或检查系统设置中的 API 配置',
+	aiComposeEmpty: 'AI 未返回内容，请重试',
+	signatureCountLimit: '常用签名最多5条，请先删除或编辑已有签名',
+	signatureCharLimit: '签名内容超出100字（200字符）上限，请精简后再保存',
 	perms: {
 		"邮件": "邮件",
 		"邮件发送": "邮件发送",
@@ -121,7 +127,11 @@ const zh = {
 		"系统设置": "系统设置",
 		"设置查看": "设置查看",
 		"设置修改": "设置修改",
-		'发件重置': '发件重置'
+		'发件重置': '发件重置',
+		'联系人': '联系人',
+		'联系人添加': '联系人添加',
+		'扩展功能': '扩展功能',
+		'AI功能': 'AI功能'
 	}
 }
 

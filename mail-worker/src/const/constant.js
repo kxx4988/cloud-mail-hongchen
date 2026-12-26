@@ -11,7 +11,8 @@ const constant = {
 		name: 'admin',
 		sendCount: 0,
 		sendType: 'count',
-		accountCount: 0
+		accountCount: 0,
+		contactCount: 0
 	}
 }
 

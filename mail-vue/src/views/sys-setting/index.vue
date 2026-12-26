@@ -279,7 +279,6 @@
                   </el-button>
                 </div>
               </div>
-              <!-- [S97] 网关认证失败限流：按邮箱账号计数，次数与窗口均可配（0=不限流） -->
               <div class="setting-item imap-fail-item">
                 <div>
                   <span>{{ $t('imapFailLimitLabel') }}</span>
@@ -505,6 +504,46 @@
                   </el-button>
                 </div>
               </div>
+              <div class="setting-item">
+                <div>
+                  <span>{{ $t('aiComposeSetting') }}</span>
+                  <el-tooltip effect="dark" placement="top">
+                    <template #content>
+                      <div style="max-width: 320px; line-height: 1.6">{{ $t('aiComposeSettingDesc') }}</div>
+                      <div style="max-width: 320px; line-height: 1.6">{{ $t('aiComposeSettingHint') }}</div>
+                    </template>
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
+                </div>
+                <div>
+                  <el-switch @change="changeField('aiComposeConfig', setting.aiComposeConfig)" :before-change="beforeChange" :active-value="1" :inactive-value="0"
+                             v-model="setting.aiComposeConfig.enabled"/>
+                </div>
+              </div>
+              <div class="setting-item ai-compose-limit-item">
+                <div>
+                  <span>{{ $t('aiComposeLimitLabel') }}</span>
+                  <el-tooltip effect="dark" :content="$t('aiComposeLimitDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
+                </div>
+                <div class="forward ai-compose-limit-forward">
+                  <span class="ai-compose-limit-group">
+                    <el-input-number v-model="setting.aiComposeConfig.limit" :min="0" :max="1000" :precision="0" size="small"
+                                     style="width: 92px" :disabled="!aiComposeLimitEnabled" @change="changeAiComposeLimit"/>
+                    <span>{{ $t('aiComposeLimitUnit') }}</span>
+                  </span>
+                  <el-switch :model-value="aiComposeLimitEnabled" :before-change="beforeChange" @change="onAiComposeLimitSwitch"/>
+                </div>
+              </div>
+              <div class="setting-item">
+                <div><span>{{ $t('aiComposeSource') }}</span></div>
+                <div class="forward">
+                  <el-button class="opt-button" size="small" type="primary" @click="openAiComposeSource">
+                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                  </el-button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -551,6 +590,12 @@
                       <Icon icon="codicon:github-inverted" width="22" height="22"/>
                     </template>
                   </el-button>
+                  <el-button @click="jump('https://t.me/cloudmailhongchen')">
+                    Telegram
+                    <template #icon>
+                      <Icon icon="logos:telegram" width="30" height="30"/>
+                    </template>
+                  </el-button>
                 </div>
               </div>
               <div class="concerning-item">
@@ -576,6 +621,7 @@
         </div>
       </div>
 
+      <!-- Dialogs remain the same -->
       <el-dialog v-model="gwInstallVisible" class="gw-install-dialog" :title="$t('imapGwPanelTitle')"
                  width="min(620px, 94vw)" append-to-body @closed="resetGwInstall">
         <div class="gw-install">
@@ -1163,7 +1209,6 @@ Authorization: &lt;secret&gt;</pre>
             </div>
             <div class="auto-clean-scope-tip">{{ $t('autoCleanScopeTip') }}</div>
           </el-form-item>
-          <!-- [S96UI] 标题气泡说明 + 框内短提示；placeholder 统一短文案，长说明移到标题气泡 -->
           <el-form-item label-position="top">
             <template #label>
               <span class="exclude-label-tip">
@@ -1276,6 +1321,43 @@ Authorization: &lt;secret&gt;</pre>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveAiCodeFilter">{{ $t('save') }}</el-button>
       </el-dialog>
+      <el-dialog v-model="aiComposeSourceShow" class="forward-dialog" @closed="onAiComposeSourceClosed">
+        <template #header>
+          <div class="forward-head">
+            <span class="forward-set-title">{{ $t('aiComposeSource') }}</span>
+          </div>
+        </template>
+        <el-form label-position="top">
+          <el-form-item :label="$t('aiComposeSource')">
+            <el-radio-group v-model="aiComposeSource" size="small" @change="onAiComposeSourceChange">
+              <el-radio-button :value="0">{{ $t('aiComposeSourceBuiltin') }}</el-radio-button>
+              <el-radio-button :value="1">{{ $t('aiComposeSourceCustom') }}</el-radio-button>
+            </el-radio-group>
+            <div class="ai-compose-source-hint">{{ $t('aiComposeSourceHint') }}</div>
+          </el-form-item>
+          <template v-if="aiComposeSource === 1">
+            <el-form-item :label="$t('aiComposeProviderPreset')">
+              <el-select v-model="aiComposeProviderPreset" size="small" style="width: 100%;" @change="onAiComposeProviderChange">
+                <el-option v-for="p in aiComposeProviders" :key="p.name" :label="p.label" :value="p.name"/>
+              </el-select>
+            </el-form-item>
+            <el-form-item :label="$t('aiComposeKey')">
+              <el-input v-model="setting.aiComposeConfig.key" type="password" show-password autocomplete="new-password" size="small"
+                        :placeholder="$t('aiComposeKeyPlaceholder')"/>
+            </el-form-item>
+            <el-form-item :label="$t('aiComposeBase')">
+              <el-input v-model="setting.aiComposeConfig.base" autocomplete="off" size="small" :placeholder="$t('aiComposeBase')"/>
+            </el-form-item>
+            <el-form-item :label="$t('aiComposeModel')">
+              <el-input v-model="setting.aiComposeConfig.model" autocomplete="off" size="small" :placeholder="$t('aiComposeModel')"/>
+            </el-form-item>
+          </template>
+        </el-form>
+        <template #footer>
+          <el-button size="small" @click="aiComposeSourceShow = false">{{ $t('cancel') }}</el-button>
+          <el-button size="small" type="primary" :loading="settingLoading" @click="saveAiComposeConfig">{{ $t('save') }}</el-button>
+        </template>
+      </el-dialog>
     </el-scrollbar>
     <provider-setting v-model="providerSettingShow" :setting="setting" :domain-list="setting.domainList || []"
                       :has-cf-email="!!setting.hasCfEmail" :on-save="saveProviderSetting"/>
@@ -1285,6 +1367,7 @@ Authorization: &lt;secret&gt;</pre>
 <script setup>
 import {computed, defineOptions, nextTick, reactive, ref, watch} from "vue";
 import {deleteBackground, imapHbState, setBackground, setBlackList, settingQuery, settingSet, telegramSetup} from "@/request/setting.js";
+import {syncAiComposeEnabled} from "@/request/ai-compose.js";
 import {notifyBroadcastCount, notifyBroadcastSend} from "@/request/notify.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
@@ -1307,7 +1390,7 @@ defineOptions({
   name: 'sys-setting'
 })
 
-const currentVersion = 'v3.6.11'
+const currentVersion = 'v3.6.12'
 const hasUpdate = ref(false)
 let getUpdateErrorCount = 1;
 const {t, locale} = useI18n();
@@ -1421,6 +1504,25 @@ const blackListForm = ref({
 })
 const aiCodeFilter = ref([])
 
+const aiComposeSource = ref(0)
+const aiComposeSourceShow = ref(false)
+const AI_COMPOSE_PROVIDERS = [
+  {name: 'openai', label: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini'},
+  {name: 'google', label: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite'},
+  {name: 'groq', label: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile'},
+  {name: 'openrouter', label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini'},
+  {name: 'deepseek', label: 'DeepSeek', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat'},
+  {name: 'custom', label: '', base: '', model: ''}
+]
+const aiComposeProviders = computed(() => AI_COMPOSE_PROVIDERS.map(p => ({
+  ...p, label: p.name === 'custom' ? t('aiComposeProviderCustom') : p.label
+})))
+const aiComposeProviderPreset = ref('custom')
+const aiComposeConfigSnapshot = ref(null)
+const aiComposeSourceCommitted = ref(false)
+const aiComposeLastLimit = ref(20)
+const aiComposeLimitEnabled = computed(() => Number(setting.value?.aiComposeConfig?.limit ?? 20) > 0)
+
 const tgChatId = ref([])
 const customDomain = ref('')
 const tgBotStatus = ref(0)
@@ -1474,6 +1576,7 @@ function getSettings() {
   settingReady.value = false
   settingQuery().then(settingData => {
     setting.value = settingData
+    setting.value.aiComposeConfig = {enabled: 1, limit: 20, key: '', base: '', model: '', ...(settingData.aiComposeConfig || {})}
     settingStore.domainList = settingData.domainList;
     resendTokenForm.domain = setting.value.domainList[0]
     loginOpacity.value = setting.value.loginOpacity
@@ -1490,6 +1593,7 @@ function getSettings() {
     resetEmailPrefix()
     resetBlackList()
     resetAiCodeFilter()
+    resetAiComposeConfig()
     nextTick(() => {
       settingReady.value = true
     })
@@ -1822,6 +1926,7 @@ function tgSetupMenu() {
   })
 }
 
+// 个人设置「使用说明」与这里的安装命令读同一个值 —— 否则普通用户/换设备只能看到推导值。
 const IMAP_GW_INSTALL_URL = 'https://raw.githubusercontent.com/kxx4988/cloud-mail-imap/main/install.sh'
 const gwInstallVisible = ref(false)
 // 取值顺序：服务端已保存的 > 当前输入框（打开弹窗时按服务端/推导值填）
@@ -1835,6 +1940,7 @@ const gwMailDomainSource = computed(() => {
   return at >= 0 ? String(mail).slice(at + 1) : ''
 })
 const gwDefaultDomain = computed(() => gwMailDomainSource.value ? 'imap.' + gwMailDomainSource.value : '')
+//   踩过的坑：原先卡片读 gwHost（输入框优先），点「取消」不还原草稿，卡片就会一直显示没保存的值。
 const gwSavedHost = computed(() => String(setting.value?.imapGatewayDomain || '').trim() || gwDefaultDomain.value)
 // 弹窗内用：提示里的域名、证书邮箱 placeholder 要跟着输入框走，才有三处联动。
 const gwHost = computed(() => gwDomain.value.trim() || gwSavedHost.value)
@@ -1869,6 +1975,9 @@ const gwMailValid = computed(() => {
   const v = gwMail.value.trim()
   return !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
 })
+// 空着就回退到当前浏览器地址栏——不用 TG 的人不会填这个字段，回退保证不炸。
+// 只取 origin：配置里若带了路径（如 https://mail.example.com/app），路径必须丢掉——
+// 网关是用 WORKER_BASE + '/api/imap/auth' 拼地址的，带路径会拼成 /app/api/imap/auth 全部 404。
 const gwSite = computed(() => {
   const fallback = typeof window === 'undefined' ? '' : window.location.origin
   const raw = String(setting.value?.customDomain || '').trim()
@@ -2024,6 +2133,7 @@ const gwInstallCmd = computed(() => {
 // 预览用：密钥打码，避免截图外泄；复制仍给完整串
 const gwInstallCmdMasked = computed(() => gwInstallCmd.value.replace(/(--hb-key\s+)([0-9a-f]{4})[0-9a-f]+([0-9a-f]{4})/i, '$1$2…$3'))
 
+// 否则又会出现「管理员那台知道、别人不知道」的老问题。
 function gwDomainInit() {
   return String(setting.value?.imapGatewayDomain || '').trim() || gwDefaultDomain.value
 }
@@ -2047,6 +2157,7 @@ function openGwInstall() {
   gwInstallVisible.value = true
 }
 
+//   卡片已经不读草稿了，这里是第二层保险，顺带修「上次填的邮箱下次还在」。
 function resetGwInstall() {
   gwDomain.value = gwDomainInit()
   gwMail.value = ''
@@ -2107,6 +2218,7 @@ function loadBroadcastCount() {
 
 loadBroadcastCount()
 
+// 点开的同时后台静默刷新人数，避免「点击 → 等接口 → 才弹窗」的慢半拍
 function openBroadcast() {
   if (broadcastCount.value > 0) {
     notifyBroadcastShow.value = true
@@ -2304,6 +2416,72 @@ function saveSpamClean() {
 
 function saveAiCodeFilter() {
   editSetting({aiCodeFilter: aiCodeFilter.value + ''})
+}
+
+function resetAiComposeConfig() {
+  const cfg = setting.value.aiComposeConfig || {}
+  aiComposeSource.value = cfg.key ? 1 : 0
+  const base = String(cfg.base || '').trim().replace(/\/+$/, '')
+  const hit = AI_COMPOSE_PROVIDERS.find(p => p.name !== 'custom' && p.base === base)
+  aiComposeProviderPreset.value = hit ? hit.name : 'custom'
+}
+
+function onAiComposeProviderChange(name) {
+  const p = AI_COMPOSE_PROVIDERS.find(x => x.name === name)
+  if (!p || p.name === 'custom') return
+  if (!setting.value.aiComposeConfig) setting.value.aiComposeConfig = {}
+  setting.value.aiComposeConfig.base = p.base
+  setting.value.aiComposeConfig.model = p.model
+}
+
+function openAiComposeSource() {
+  aiComposeConfigSnapshot.value = {...(setting.value.aiComposeConfig || {})}
+  aiComposeSourceCommitted.value = false
+  resetAiComposeConfig()
+  aiComposeSourceShow.value = true
+}
+
+function onAiComposeSourceClosed() {
+  if (!aiComposeSourceCommitted.value && aiComposeConfigSnapshot.value) {
+    const cfg = setting.value.aiComposeConfig || (setting.value.aiComposeConfig = {})
+    cfg.key = aiComposeConfigSnapshot.value.key || ''
+    cfg.base = aiComposeConfigSnapshot.value.base || ''
+    cfg.model = aiComposeConfigSnapshot.value.model || ''
+  }
+  aiComposeSourceCommitted.value = false
+  aiComposeConfigSnapshot.value = null
+  resetAiComposeConfig()
+}
+
+function onAiComposeSourceChange(val) {
+  if (val === 0) {
+    // 切回内置：清空自定义 API Key，点保存时落库
+    setting.value.aiComposeConfig.key = ''
+  }
+}
+
+function saveAiComposeConfig() {
+  if (aiComposeSource.value === 0) setting.value.aiComposeConfig.key = ''
+  aiComposeSourceCommitted.value = true
+  editSetting({aiComposeConfig: {...setting.value.aiComposeConfig}})
+  aiComposeSourceShow.value = false
+}
+
+function changeAiComposeLimit(v) {
+  const n = Number(v)
+  if (Number.isSafeInteger(n) && n > 0) aiComposeLastLimit.value = n
+  changeField('aiComposeConfig', {...setting.value.aiComposeConfig})
+}
+
+function onAiComposeLimitSwitch(on) {
+  if (!settingReady.value) return
+  if (on) {
+    setting.value.aiComposeConfig.limit = aiComposeLastLimit.value || 20
+  } else {
+    aiComposeLastLimit.value = Number(setting.value.aiComposeConfig.limit) || 20
+    setting.value.aiComposeConfig.limit = 0
+  }
+  changeField('aiComposeConfig', {...setting.value.aiComposeConfig})
 }
 
 const opacityChange = debounce(doOpacityChange, 1000, {
@@ -2547,6 +2725,7 @@ function change(e) {
   delete settingForm.s3SecretKey
   delete settingForm.tgBotToken
   delete settingForm.resendTokens
+  delete settingForm.aiComposeConfig
   editSetting(settingForm, false)
 }
 
@@ -2586,6 +2765,9 @@ function editSetting(settingForm, refreshStatus = true) {
     if ('noRecipient' in setting.value) {
       settingStore.settings.noRecipient = Number(setting.value.noRecipient)
       localStorage.setItem('cm-no-recipient', String(settingStore.settings.noRecipient))
+    }
+    if (setting.value.aiComposeConfig) {
+      syncAiComposeEnabled(setting.value.aiComposeConfig.enabled)
     }
     if (refreshStatus) {
       getSettings()
@@ -2838,7 +3020,7 @@ function editSetting(settingForm, refreshStatus = true) {
   }
 }
 
-:deep(.provider-dialog.el-dialog) {
+:deep(.provider-dialog.el-dialog) { /* [S76] 发信渠道列多，覆盖通用 400px 宽度 */
   width: 620px !important;
   @media (max-width: 660px) {
     width: calc(100% - 40px) !important;
@@ -3248,6 +3430,7 @@ form .el-button {
   min-height: 28px;
 }
 
+/* [S46] 生成网关安装命令弹窗（样式随组件搬到系统设置；弹窗内元素仍带 data-v，scoped 可命中） */
 .gw-install {
   line-height: 1.6;
 
@@ -3347,6 +3530,7 @@ form .el-button {
     background: var(--el-fill-color-light);
   }
 
+  /* [S55] 上报密钥块：与命令块（灰底）区分开，浅蓝底表示「这是凭证，要保管」 */
   .gw-key {
     margin-bottom: 14px;
     padding: 10px 12px;
@@ -3408,6 +3592,7 @@ form .el-button {
 }
 
 
+/* [S55] 卡片第二行：在线状态。点用形状区分（实心=有上报，空心=从未） */
 .gw-hb {
   display: inline-flex;
   align-items: center;
@@ -3442,6 +3627,7 @@ form .el-button {
   border: 1px solid currentColor;
 }
 
+/* [S55] 状态弹窗内部 */
 .gw-hb-panel {
   padding-bottom: 4px;
 }
@@ -3489,6 +3675,7 @@ form .el-button {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  /* [S75] 13px 下小写 i 顶部的点被抗锯齿抹平（imap.aiku.men 看着像 lmap），与 S71 同一原因，提到 14px */
   font-size: 14px;
 }
 
@@ -3537,6 +3724,8 @@ form .el-button {
 .el-popper.is-dark {
 }
 
+/* [S55] 安装弹窗内容变多（多了密钥块），窄屏会顶出视口。
+   限高 + body 内部滚动，页头页脚固定；margin-top 与限高之和控制在 90vh 内。 */
 .gw-install-dialog {
   margin-top: 10vh !important;
   max-height: 80vh;
@@ -3553,5 +3742,39 @@ form .el-button {
 .gw-install-dialog .el-dialog__body {
   flex: 1;
   overflow-y: auto;
+}
+
+.ai-compose-source-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+}
+
+.setting-item > .forward.ai-compose-limit-forward {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.setting-item > .forward.ai-compose-limit-forward .ai-compose-limit-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 767px) {
+  .setting-item.ai-compose-limit-item {
+    align-items: start;
+  }
+  .setting-item > .forward.ai-compose-limit-forward {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
 }
 </style>

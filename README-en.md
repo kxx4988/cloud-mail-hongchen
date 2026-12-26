@@ -60,6 +60,10 @@ The "third-party client" capability of this project is provided by **two compone
 |---|---|
 | ![](doc/demo/fork-provider.png) | ![](doc/demo/fork-autoclean.png) |
 
+| AI writing (compose / polish) |
+|---|
+| ![](doc/demo/fork-ai-compose.png) |
+
 ## Differences from Upstream
 
 Compared to upstream v3.6.1: **141 files** (79 modified / 62 added), approximately **+14,300 / −2,900 lines**. Other changes include minor bug fixes and UI corrections.
@@ -91,7 +95,15 @@ Compared to upstream v3.6.1: **141 files** (79 modified / 62 added), approximate
 - For plain-text emails, "Back to mail list" in the bot preview is a real link and does not leak HTML source.
 - **More usability features**: explore them on your own — no further detail here!
 
-### 4. Mail List and Toolbar
+### 4. AI Writing and Third-Party APIs
+
+- **AI compose / reply / polish / suggest / full-text translation**: one-click generation, polishing and translation on the Compose and detail pages, with tone and length options.
+- **Subject options, quick reply drafts and AI signatures**: alternative subjects, three-tone reply drafts, AI signatures and a signature library (up to 5, isolated per user).
+- **Built-in + custom API**: uses built-in Cloudflare Workers AI by default; works with OpenAI-compatible third-party APIs (presets for OpenAI / Gemini / Groq / OpenRouter / DeepSeek; API Key configured by the admin only).
+- **Independent switch, permission and daily limit**: controlled by a master switch and the "AI Features" permission; AI reply also requires send permission; per-user daily limit with site admin exempt.
+- **More usability features**: explore them on your own — no further detail here!
+
+### 5. Mail List and Toolbar
 
 - **Unified sorting button on all five pages** (Inbox / Sent / Trash / Spam / All Mail, newest first, extracted into a shared component).
 - Global search defaults to cross-account, with an option for "current account only"; Trash / Spam also support top-bar search, with results labeled by source account.
@@ -100,7 +112,7 @@ Compared to upstream v3.6.1: **141 files** (79 modified / 62 added), approximate
 - Second confirmation for site-wide delete actions; notice bars support wrapping long text.
 - **More usability features**: explore them on your own — no further detail here!
 
-### 5. Trash and Deletion
+### 6. Trash and Deletion
 
 - Trash supports **restore** and **permanent delete** (single or batch).
 - Restore endpoint and list parameters are handled for compatibility, avoiding 501 errors when no account owns the message.
@@ -108,7 +120,7 @@ Compared to upstream v3.6.1: **141 files** (79 modified / 62 added), approximate
 - Trash messages show remaining time before deletion and message source (the retention time can be set by the admin).
 - **More usability features**: explore them on your own — no further detail here!
 
-### 6. Spam
+### 7. Spam
 
 - A dedicated Spam view, separate from the Inbox.
 - **Block rules**: block by sender address or entire domain; matching messages go straight to Spam.
@@ -116,26 +128,26 @@ Compared to upstream v3.6.1: **141 files** (79 modified / 62 added), approximate
 - Message source tags (Inbox / Sent / Forwarded, etc.) to help tell where a message came from.
 - **More usability features**: explore them on your own — no further detail here!
 
-### 7. AI Verification Code Extraction
+### 8. AI Verification Code Extraction
 
 - Automatically extracts verification codes from message bodies; the default model is switched to `@cf/daily-co/phonellm-mini-alpha-2` (the original upstream default model has been retired).
 - Tested to avoid mistaking order numbers or invoice numbers for verification codes.
 - **More usability features**: explore them on your own — no further detail here!
 
-### 8. Auto-cleanup
+### 9. Auto-cleanup
 
 - Can be set to clean only "Sent / Inbox / No-Recipient" separately; when all are off, the original cleanup logic is used.
 - Scope-based excluded addresses: a general box applies to all scopes; Sent / Inbox / Trash / No-Recipient each have their own exclusion box, and spam auto-cleanup has a dedicated box, with tooltip notes on each box title.
 - **More usability features**: explore them on your own — no further detail here!
 
-### 9. Contacts (Address Book)
+### 10. Contacts (Address Book)
 
 - Dedicated Contacts page: add / edit / delete, search by name or email, batch import and batch delete.
 - Recipient autocomplete from contacts on the Compose page; "View Correspondence" on the detail page matches both received and sent mail.
 - Contacts are isolated per user; cross-account search and contacts share the same account view.
 - **More usability features**: explore them on your own — no further detail here!
 
-### 10. Interface and Theme
+### 11. Interface and Theme
 
 - Three theme modes: Light / Dark / **Follow System** (automatically responds to OS appearance changes).
 - Top-bar language switcher: full language name on wide screens, icon only on narrow screens; site-wide times are displayed in the browser's time zone.
@@ -143,7 +155,7 @@ Compared to upstream v3.6.1: **141 files** (79 modified / 62 added), approximate
 - Compose button and top-bar three-column grid layout optimized for 1366px and narrower screens.
 - **More usability features**: explore them on your own — no further detail here!
 
-### 11. Upstream Bug Fixes and Deliberate Trade-offs
+### 12. Upstream Bug Fixes and Deliberate Trade-offs
 
 - Fixed 26 known issues (B01~B25, B27): Webhook 500, KV cache 404, time-zone display, sidebar sorting, 500 on first initialization of a fresh database, app password name validation, retired AI default model, Telegram preview back link, etc.
 - 7 deliberate trade-offs (T01~T07): restored the upstream compose entry layout, kept the sorting button, starred items aggregated per user, etc.
@@ -151,7 +163,7 @@ Compared to upstream v3.6.1: **141 files** (79 modified / 62 added), approximate
 
 > Line-by-line change details are not maintained in the public repository (internal ledger); the feature descriptions above are authoritative.
 
-> **Upgrading an existing instance**: v3.6.11 adds 2 gateway auth-failure rate-limit D1 columns (v3.6.10 added 5 per-scope exclusion columns, v3.6.9 added 6 columns, v3.6.8 added the `contact` table). After upgrading you must visit `/api/init/<JWT_SECRET>` once more to add the columns (safe to repeat), otherwise the related settings pages will return 500; GitHub Actions deployments call it automatically.
+> **Upgrading an existing instance**: after upgrading to v3.6.12, visit `/api/init/<JWT_SECRET>` once more (safe to repeat); GitHub Actions deployments call it automatically.
 
 ## Quick Deployment
 
@@ -200,7 +212,7 @@ A `success` response only means table creation and migrations finished; the admi
 
 ### After Deployment
 
-- **Upgrading from an older version to v3.6.11**: visit `/api/init/<JWT_SECRET>` once more to add the `contact` table and the D1 columns for sending providers / auto-cleanup / per-scope excluded addresses / gateway auth-failure rate limiting (safe to repeat); GitHub Actions deployments call it automatically.
+- **Upgrading from an older version to v3.6.12**: visit `/api/init/<JWT_SECRET>` once more (safe to repeat); GitHub Actions deployments call it automatically.
 - System Settings → "Gateway Deployment": save the IMAP gateway domain (**third-party clients are unavailable without a gateway**).
 - Configure Email Routing in Cloudflare to forward incoming mail to the Worker.
 - When editing `wrangler.toml` yourself, do not remove `/init` and `/init/*` from `run_worker_first`: these paths must go to the Worker, otherwise initialization requests on a fresh deployment land on a static page and initialization cannot complete.

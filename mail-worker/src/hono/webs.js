@@ -26,4 +26,5 @@ import '../api/imap-api'
 import '../api/contact-api'
 import '../api/provider-api'
 import '../api/agg-webhook-api'
+import '../api/ai-compose-api'
 export default app;

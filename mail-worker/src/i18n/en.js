@@ -64,9 +64,9 @@ const en = {
 	noOsUpBack: 'Cannot upload background: object storage not configured',
 	noOsDomainUpBack: 'Cannot upload background: object storage domain not configured',
 	starNotExistEmail: 'Starred email does not exist',
-	// [S66] contacts
 	contactExists: 'Already in your contacts',
 	contactInvalidEmail: 'Invalid email',
+	contactLimit: 'Contact limit reached (max {{limit}}). Delete some before adding.',
 	emptyBotToken: 'Please verify that you are human',
 	botVerifyFail: 'Bot verification failed, please try again',
 	authExpired: 'Authentication has expired. Please sign in again',
@@ -81,13 +81,19 @@ const en = {
 	notAdmin: 'The entered email is not an administrator email',
 	emailExistDatabase: 'Email already exists in the database',
 	notConfigOss: 'Object storage not configured',
-	// [S37] IMAP app passwords
 	imapPwLimit: 'App password limit reached for this mailbox, delete unused ones first',
 	imapPwNotExist: 'App password not found or deleted',
 	imapPwNoAccount: 'Mailbox account not found',
 	imapPwNameRequired: 'Name cannot be empty',
 	imapAuthFail: 'Invalid username or app password',
 	imapAuthRateLimit: 'Too many attempts, try again later',
+	aiComposeDisabled: 'AI writing is disabled',
+	aiComposeRateLimit: 'Daily AI writing limit reached ({{n}} uses), try again tomorrow',
+	aiComposeInvalidMode: 'Unsupported AI writing mode',
+	aiComposeFailed: 'AI service call failed. Try again later or check the API settings',
+	aiComposeEmpty: 'AI returned no content, please try again',
+	signatureCountLimit: 'Up to 5 saved signatures; delete or edit an existing one first',
+	signatureCharLimit: 'Signature exceeds 100 characters (200 units); please shorten it',
 	perms: {
 		"邮件": "Emails",
 		"邮件发送": "Send email",
@@ -121,7 +127,11 @@ const en = {
 		"系统设置": "System Settings",
 		"设置查看": "View Settings",
 		"设置修改": "Change Settings",
-		"发件重置": "Reset Send Count"
+		"发件重置": "Reset Send Count",
+		"联系人": "Contacts",
+		"联系人添加": "Add Contact",
+		"扩展功能": "Extended Features",
+		"AI功能": "AI Features"
 	}
 };
 
