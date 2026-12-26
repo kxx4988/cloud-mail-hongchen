@@ -16,7 +16,7 @@ export function syncAiComposeEnabled(enabled) {
 
 export async function refreshAiComposeConfig() {
     try {
-        const data = await http.get('/ai-compose/config');
+        const data = await http.get('/ai-compose/config', {noMsg: true});
         syncAiComposeEnabled(data?.enabled);
         isSiteAdmin.value = !!data?.isSiteAdmin;
         siteSignature.value = String(data?.siteSignature || '');

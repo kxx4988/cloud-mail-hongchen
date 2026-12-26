@@ -50,6 +50,7 @@ const dbInit = {
 		await this.v3_10SettingExtDB(c);
 		await this.v3_11ContactPermDB(c);
 		await this.v3_12ExtFuncPermDB(c);
+		await this.v3_13PermResegmentDB(c);
 		// 官方 v3.6.0 原有：首次初始化时按 ADMIN / PASSWORD 创建管理员账号。
 		// 必须在 role 表有默认身份之后执行（v1_1DB 已插入「普通用户」）。
 		await userService.initAdmin(c);
@@ -1200,7 +1201,7 @@ const dbInit = {
 			const groupRow = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE name = '联系人' AND pid = 0 LIMIT 1`).first();
 			let groupId = groupRow?.perm_id;
 			if (!groupId) {
-				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 0) AS maxId FROM perm`).first();
+				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 1000) AS maxId FROM perm WHERE perm_id >= 1001 AND perm_id < 2000`).first();
 				groupId = Number(idRow?.maxId || 0) + 1;
 				await c.env.db.prepare(`INSERT INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES (?, '联系人', '', 0, 1, 2.05)`)
 					.bind(groupId).run();
@@ -1210,7 +1211,7 @@ const dbInit = {
 			const permRow = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE perm_key = 'contact:add' LIMIT 1`).first();
 			let permId = permRow?.perm_id;
 			if (!permId) {
-				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 0) AS maxId FROM perm`).first();
+				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 1000) AS maxId FROM perm WHERE perm_id >= 1001 AND perm_id < 2000`).first();
 				permId = Number(idRow?.maxId || 0) + 1;
 				await c.env.db.prepare(`INSERT INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES (?, '联系人添加', 'contact:add', ?, 2, 0)`)
 					.bind(permId, groupId).run();
@@ -1240,7 +1241,7 @@ const dbInit = {
 			const groupRow = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE name = '扩展功能' AND pid = 0 LIMIT 1`).first();
 			let groupId = groupRow?.perm_id;
 			if (!groupId) {
-				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 0) AS maxId FROM perm`).first();
+				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 1000) AS maxId FROM perm WHERE perm_id >= 1001 AND perm_id < 2000`).first();
 				groupId = Number(idRow?.maxId || 0) + 1;
 				await c.env.db.prepare(`INSERT INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES (?, '扩展功能', '', 0, 1, 2.05)`)
 					.bind(groupId).run();
@@ -1262,7 +1263,7 @@ const dbInit = {
 			const aiPermRow = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE perm_key = 'ai:compose' LIMIT 1`).first();
 			let aiPermId = aiPermRow?.perm_id;
 			if (!aiPermId) {
-				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 0) AS maxId FROM perm`).first();
+				const idRow = await c.env.db.prepare(`SELECT COALESCE(MAX(perm_id), 1000) AS maxId FROM perm WHERE perm_id >= 1001 AND perm_id < 2000`).first();
 				aiPermId = Number(idRow?.maxId || 0) + 1;
 				await c.env.db.prepare(`INSERT INTO perm (perm_id, name, perm_key, pid, type, sort) VALUES (?, 'AI功能', 'ai:compose', ?, 2, 1)`)
 					.bind(aiPermId, groupId).run();
@@ -1276,6 +1277,30 @@ const dbInit = {
 				.bind(aiPermId, aiPermId).run();
 		} catch (e) {
 			console.warn(`跳过扩展功能权限初始化：${e.message}`);
+		}
+	},
+
+	async v3_13PermResegmentDB(c) {
+		try {
+			const moves = [
+				{from: 39, to: 1002, name: '扩展功能', key: ''},
+				{from: 38, to: 1001, name: '联系人添加', key: 'contact:add'},
+				{from: 40, to: 1003, name: 'AI功能', key: 'ai:compose'}
+			];
+			for (const m of moves) {
+				const src = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE perm_id = ? AND name = ? AND perm_key = ? LIMIT 1`)
+					.bind(m.from, m.name, m.key).first();
+				const dst = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE perm_id = ? LIMIT 1`).bind(m.to).first();
+				if (!src || dst) continue;
+				const groupReady = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE perm_id = 1002 AND name = '扩展功能' LIMIT 1`).first();
+				await c.env.db.prepare(`UPDATE perm SET perm_id = ?, pid = CASE WHEN pid = 39 AND ? THEN 1002 ELSE pid END WHERE perm_id = ?`)
+					.bind(m.to, groupReady ? 1 : 0, m.from).run();
+				await c.env.db.prepare(`UPDATE role_perm SET perm_id = ? WHERE perm_id = ?`).bind(m.to, m.from).run();
+			}
+			await c.env.db.prepare(`DELETE FROM role_perm WHERE perm_id = 37
+				AND NOT EXISTS (SELECT 1 FROM perm WHERE perm_id = 37)`).run();
+		} catch (e) {
+			console.warn(`跳过自研权限号段迁移：${e.message}`);
 		}
 	}
 };
