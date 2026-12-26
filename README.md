@@ -83,6 +83,7 @@
 - 每个渠道配置自己的 API Key / Token，webhook 回调地址自动按当前站点生成，secret 登录后按账号下发（不写死在代码里）。
 - **更多易用特性**：请自行发掘，不做更加详细的阐述！
 - 多渠道发信webhook回调地址配置教程与FAQ：https://blog.aiku.men/jishu/1268.html
+- 配置各家DNS验证相关教程和FAQ相关答疑：https://blog.aiku.men/jishu/1301.html
 
 ### 3. Telegram
 
