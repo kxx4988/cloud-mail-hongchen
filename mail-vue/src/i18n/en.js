@@ -854,6 +854,7 @@ const en = {
     aiComposeSignatureResult: 'Generated signature',
     aiComposeSignatureInsert: 'Insert at end',
     aiComposeSignatureSave: 'Save to library',
+    aiComposeSignatureGenerateFail: 'Failed to generate signature, please try again',
     aiComposeSignatureManage: 'Manage signatures',
     aiComposeSignatureManageTip: 'The first signature is shown outside and auto-attached to new emails; up to 5 signatures',
     aiComposeSignatureSelected: 'Selected',

@@ -1166,7 +1166,7 @@ async function genAiSignature() {
     if (!out) throw new Error('empty signature')
     signatureResult.value = out
   } catch (e) {
-    ElMessage.error(t('aiTranslateFailed'))
+    ElMessage.error(t('aiComposeSignatureGenerateFail'))
   } finally {
     signatureLoading.value = false
   }

@@ -10,7 +10,9 @@ app.put('/setting/set', async (c) => {
 
 app.get('/setting/query', async (c) => {
 	const setting = await settingService.get(c);
-	return c.json(result.ok(setting));
+	const safe = { ...setting };
+	if (safe.imapHbKey) safe.imapHbKey = `${String(safe.imapHbKey).slice(0, 4)}******`;
+	return c.json(result.ok(safe));
 });
 
 app.get('/setting/websiteConfig', async (c) => {

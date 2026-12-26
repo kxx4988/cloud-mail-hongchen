@@ -857,6 +857,7 @@ const zh = {
     aiComposeSignatureResult: '生成结果',
     aiComposeSignatureInsert: '填入正文末尾',
     aiComposeSignatureSave: '存入签名库',
+    aiComposeSignatureGenerateFail: 'AI 签名生成失败，请稍后重试',
     aiComposeSignatureManage: '管理签名',
     aiComposeSignatureManageTip: '排在第 1 位的签名显示在外边，开启自动附带后新写信自动带出；最多保存 5 条',
     aiComposeSignatureSelected: '自选',

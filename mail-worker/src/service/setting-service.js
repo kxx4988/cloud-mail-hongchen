@@ -299,6 +299,7 @@ const settingService = {
 		if (Object.keys(settingPatch).length) {
 			await orm(c).update(setting).set(settingPatch).returning().get();
 		}
+		delete extPatch.imapHbKey;
 		if (Object.keys(extPatch).length) {
 			await orm(c).update(settingExt).set(extPatch).run();
 		}

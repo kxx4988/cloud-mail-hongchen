@@ -2726,6 +2726,7 @@ function change(e) {
   delete settingForm.tgBotToken
   delete settingForm.resendTokens
   delete settingForm.aiComposeConfig
+  delete settingForm.imapHbKey
   editSetting(settingForm, false)
 }
 
